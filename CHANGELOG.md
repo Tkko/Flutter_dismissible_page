@@ -9,7 +9,8 @@
   - The `buildContent` method is removed. The route builds its content with `builder`.
   - With `fullscreenDialog: false`, the back button inside the route no longer has a label, such as the previous page's title.
   - With `fullscreenDialog: false`, a Cupertino page below no longer runs its outgoing transition for this route.
-  - It now uses `PageRoute`'s default rule when deciding whether to react to a route opened on top. A custom `transitionBuilder` that uses `secondaryAnimation` may behave differently.
+  - It now uses `PageRoute`'s default rule when deciding whether to react to a route opened on top, and with `fullscreenDialog: true` (the default) it stops the route below from reacting on every supported Flutter version. A custom `transitionBuilder` that uses `secondaryAnimation` may behave differently.
+- For Cupertino route features such as navigation bar titles, push `DismissiblePage` inside a `CupertinoPageRoute` or your own route instead.
 
 ## 2.1.1
 
