@@ -12,6 +12,11 @@
   - It now uses `PageRoute`'s default rule when deciding whether to react to a route opened on top, and with `fullscreenDialog: true` (the default) it stops the route below from reacting on every supported Flutter version. A custom `transitionBuilder` that uses `secondaryAnimation` may behave differently.
 - For Cupertino route features such as navigation bar titles, push `DismissiblePage` inside a `CupertinoPageRoute` or your own route instead.
 
+### Enhancements
+
+- `pushTransparentRoute` takes `settings`, so the pushed route can have a name and arguments, for example for `Navigator.popUntil` or navigator observers.
+- Documented `TransparentRoute`, its `builder` and `backgroundColor`, and fixed the doc comment of `maintainState`.
+
 ## 2.1.1
 
 - Added "Fade on dismiss" example to the demo app and README showing how to smoothly fade out page content as it is dismissed using `DismissiblePage.of(context)` with `ListenableBuilder`.

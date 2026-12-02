@@ -16,6 +16,12 @@ Widget _fadeTransition(
 ) =>
     FadeTransition(opacity: animation, child: child);
 
+/// A page route that keeps the route below visible, so a [DismissiblePage]
+/// can reveal it while being dragged away.
+///
+/// It fades in by default (see [transitionBuilder]) and paints
+/// [backgroundColor] behind the page. [BuildContext.pushTransparentRoute]
+/// pushes one for you.
 class TransparentRoute<T> extends PageRoute<T> {
   TransparentRoute({
     required this.builder,
@@ -30,9 +36,10 @@ class TransparentRoute<T> extends PageRoute<T> {
     this.transitionBuilder = _fadeTransition,
   });
 
+  /// Builds the primary contents of the route.
   final WidgetBuilder builder;
 
-  /// Builds the primary contents of the route.
+  /// Whether the route stays in memory while another route covers it.
   @override
   final bool maintainState;
 
@@ -42,6 +49,8 @@ class TransparentRoute<T> extends PageRoute<T> {
   @override
   final Duration reverseTransitionDuration;
 
+  /// The color of the barrier behind the page, transparent by default so the
+  /// route below shows through.
   final Color backgroundColor;
 
   /// Whether tapping the barrier pops the route. It has no visible effect
