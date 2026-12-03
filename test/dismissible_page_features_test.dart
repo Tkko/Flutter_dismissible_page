@@ -705,5 +705,31 @@ void main() {
       expect(built, isTrue);
       expect(find.text('page'), findsOneWidget);
     });
+
+    testWidgets('pushTransparentRoute passes settings to the route',
+        (tester) async {
+      late BuildContext context;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (c) {
+              context = c;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      unawaited(
+        context.pushTransparentRoute<void>(
+          const Text('page'),
+          settings: const RouteSettings(name: '/story', arguments: 7),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final route = ModalRoute.of(tester.element(find.text('page')))!;
+      expect(route, isA<TransparentRoute<void>>());
+      expect(route.settings.name, '/story');
+      expect(route.settings.arguments, 7);
+    });
   });
 }
