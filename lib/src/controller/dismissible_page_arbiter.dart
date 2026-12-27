@@ -84,9 +84,62 @@ class _DismissibleArbiter extends ChangeNotifier {
   bool get isDragging => _isDragging;
 
   /// What moves the page in the current drag: the page's own pan, or one
-  /// scrollable. Only the driver's release ends the drag, so another
-  /// scrollable that moves meanwhile does not let go of the page.
-  Object? driver;
+  /// scrollable. It keeps the page until it lets go, so nothing else that moves
+  /// or is released meanwhile affects the page.
+  Object? get driver => _driver;
+  Object? _driver;
+
+  /// The pointer behind [driver], or null when it is not known.
+  int? get driverPointer => _driverPointer;
+  int? _driverPointer;
+
+  /// Finds the pointer of a drag reported at a global position. Set by the
+  /// widget that tracks the pointers.
+  int? Function(Offset globalPosition)? pointerLocator;
+
+  /// Tells whether a pointer is still down. Set by the same widget.
+  bool Function(int pointer)? isPointerDown;
+
+  // What else tried to move the page while the driver held it, with its pointer.
+  final Map<Object, int> _waiting = {};
+
+  /// Whether something other than [source] holds the page.
+  bool isHeldByOther(Object source) =>
+      _isDragging && _driver != null && _driver != source;
+
+  /// Makes [source], moved by [pointer], the [driver]. Returns false when
+  /// something else already holds the page. [source] is then next in line, until
+  /// it lets go with [release].
+  bool claim(Object source, int? pointer) {
+    if (isHeldByOther(source)) {
+      if (pointer != null) _waiting[source] = pointer;
+      return false;
+    }
+    if (!_isDragging || _driver == null) {
+      _waiting.clear();
+      _driver = source;
+      _driverPointer = pointer;
+    }
+    return true;
+  }
+
+  /// Takes [source] out of the line for the page.
+  void release(Object source) => _waiting.remove(source);
+
+  /// Gives a displaced page to another finger that drags on it, if there is one.
+  /// The drag goes on, so neither an end nor a start is reported.
+  bool handOver() {
+    if (!_isDragging || !isOffsetNonZero) return false;
+    _waiting.removeWhere(
+      (source, pointer) => !(isPointerDown?.call(pointer) ?? false),
+    );
+    if (_waiting.isEmpty) return false;
+    final next = _waiting.entries.first;
+    _waiting.remove(next.key);
+    _driver = next.key;
+    _driverPointer = next.value;
+    return true;
+  }
 
   /// Whether the page is leaving the screen.
   bool get isDismissing => _isExiting;
@@ -323,9 +376,10 @@ class _DismissibleArbiter extends ChangeNotifier {
   }
 
   /// Ends the drag. [velocity] is the release velocity along the dismiss axis,
-  /// in the same pixels per second as the page [offset].
+  /// in the same pixels per second as the page [offset]. Another finger that
+  /// drags on the page takes it over instead.
   void endDrag({double velocity = 0.0}) {
-    if (!_isDragging) return;
+    if (!_isDragging || handOver()) return;
     _isDragging = false;
     _lockedAxis = null;
 
