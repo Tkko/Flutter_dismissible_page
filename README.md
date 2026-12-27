@@ -115,6 +115,8 @@ DismissiblePage.builder(
 
 For reliable edge dismissal with `BouncingScrollPhysics`, use the coordinated controller (inherited or supplied by `DismissiblePage.builder`). With an ordinary external `ScrollController`, the notification-only fallback keeps its existing limitation: a bounce can return the page to its origin before the scroll ends, preventing distance-based dismissal.
 
+A `NestedScrollView` can't be pulled down to dismiss the page: its inner list reports the pull, and the page only follows scrollables that are not nested in another one. Use a `CustomScrollView` with slivers instead, or offer another way out, such as a close button that calls `DismissiblePage.dismiss(context)`.
+
 ### Transparent routes
 
 `TransparentRoute` and `pushTransparentRoute` default to a transparent background and 250 ms forward and reverse transitions.

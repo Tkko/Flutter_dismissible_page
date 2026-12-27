@@ -97,11 +97,12 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
     // Any reverse drag must return the page to origin first (Fixes Issue #36)
     if (currentCoord != 0) {
       // Touching a displaced page (also one still rebounding) takes it over
-      // before anything else, which stops the rebound animation.
-      if (!_isDismissDragging) {
-        _isDismissDragging = true;
-        arbiter.startDrag();
-      }
+      // before anything else, which stops the rebound animation. A page that
+      // is leaving, or held by a pending confirmation, does not move.
+      _isDismissDragging = true;
+      arbiter.startDrag();
+      if (!arbiter.isDragging) return;
+      arbiter.driver = this;
       final isReversing =
           (currentCoord > 0 && delta < 0) || (currentCoord < 0 && delta > 0);
       if (isReversing) {
@@ -149,11 +150,11 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
         if (toEdge != 0) {
           super.applyUserOffset(toEdge);
         }
-        if (!_isDismissDragging) {
-          _isDismissDragging = true;
-          arbiter.startDrag();
-        }
-        arbiter.applyDelta(offsetDelta);
+        _isDismissDragging = true;
+        arbiter
+          ..startDrag()
+          ..driver = this
+          ..applyDelta(offsetDelta);
         return;
       }
     }
@@ -161,14 +162,34 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
     super.applyUserOffset(delta);
   }
 
+  // The finger's drag ends in [goBallistic]. Any other activity that replaces
+  // it comes from code, such as jumpTo or animateTo: the list no longer follows
+  // the finger, so the page goes back instead of being released.
+  @override
+  void beginActivity(ScrollActivity? newActivity) {
+    if (_isDismissDragging &&
+        newActivity != null &&
+        newActivity is! DragScrollActivity) {
+      _isDismissDragging = false;
+      final arbiter = _arbiter;
+      if (arbiter?.driver == this) arbiter?.cancelDrag();
+    }
+    super.beginActivity(newActivity);
+  }
+
   @override
   void goBallistic(double velocity) {
     final wasDismissDragging = _isDismissDragging;
     _isDismissDragging = false;
     final arbiter = _arbiter;
-    if (wasDismissDragging && arbiter != null && arbiter.isDragging) {
+    if (wasDismissDragging &&
+        arbiter != null &&
+        arbiter.isDragging &&
+        arbiter.driver == this) {
+      // The velocity is the finger's; the arbiter works in page pixels.
       arbiter.endDrag(
-        velocity: _physicalScrollDelta(-velocity, axisDirection),
+        velocity: _physicalScrollDelta(-velocity, axisDirection) *
+            arbiter.dragSensitivity,
       );
       beginActivity(IdleScrollActivity(this));
       return;
