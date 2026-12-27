@@ -1,7 +1,7 @@
 import 'package:dismissible_page/dismissible_page.dart';
 import 'package:dismissible_page_example/demo/models/models.dart';
 import 'package:dismissible_page_example/demo/pages/dismissible_page_demo.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:dismissible_page_example/demo/theme/demo_text.dart';
 
 /// Interactive gallery showcasing all possible child widget scenarios

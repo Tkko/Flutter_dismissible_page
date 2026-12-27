@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A network image that never leaves a hole: a soft placeholder while it
 /// loads and a gradient when the device is offline.

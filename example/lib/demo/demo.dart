@@ -3,7 +3,7 @@ import 'dart:ui';
 import 'package:dismissible_page_example/demo/models/demo_settings.dart';
 import 'package:dismissible_page_example/demo/models/models.dart';
 import 'package:dismissible_page_example/demo/pages/dismissible_page_demo.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:dismissible_page_example/demo/theme/demo_text.dart';
 
 class MyCustomScrollBehavior extends MaterialScrollBehavior {

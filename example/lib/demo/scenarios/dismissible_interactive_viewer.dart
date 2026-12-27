@@ -2,7 +2,7 @@ import 'package:dismissible_page/dismissible_page.dart';
 import 'package:dismissible_page_example/demo/scenarios/demo_data.dart';
 import 'package:dismissible_page_example/demo/widgets/demo_image.dart';
 import 'package:dismissible_page_example/demo/widgets/dismissible_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A scenario demonstrating how to coordinate [DismissiblePage] with Flutter's
 /// built-in [InteractiveViewer] for pinch-to-zoom, pan, and pull-down-to-dismiss.

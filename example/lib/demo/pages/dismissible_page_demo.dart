@@ -6,7 +6,7 @@ import 'package:dismissible_page_example/demo/pages/motion_lab.dart';
 import 'package:dismissible_page_example/demo/scenarios/real_world.dart';
 import 'package:dismissible_page_example/demo/pages/showcase_gallery.dart';
 import 'package:dismissible_page_example/demo/widgets/widgets.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:dismissible_page_example/demo/theme/demo_text.dart';
 

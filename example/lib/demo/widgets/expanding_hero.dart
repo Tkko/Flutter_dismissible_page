@@ -1,7 +1,7 @@
 import 'dart:math';
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A [Hero] for whole widgets that grow into a page, like the cards on the
 /// App Store's Today tab: the card's visual expands to the page header while
