@@ -1,3 +1,9 @@
+## 3.1.0
+
+### Fixes
+
+- Fixed the page taking a drag that starts across its dismiss axis and then turns along it. With a single-axis `direction` such as `down`, starting such a drag on a list moved or dismissed the page although the list was scrolled away from its edge, or kept the list from scrolling. The page now claims a drag only for movement along its own axis, and never with `DismissiblePageDismissDirection.none`. `DismissiblePageDismissDirection.all` still claims a drag in any direction.
+
 ## 3.0.0
 
 ### Breaking Changes
@@ -16,10 +22,6 @@
 
 - `pushTransparentRoute` takes `settings`, so the pushed route can have a name and arguments, for example for `Navigator.popUntil` or navigator observers.
 - Documented `TransparentRoute`, its `builder` and `backgroundColor`, and fixed the doc comment of `maintainState`.
-
-### Fixes
-
-- Fixed the page taking a drag that starts across its dismiss axis and then turns along it. With a single-axis `direction` such as `down`, starting such a drag on a list moved or dismissed the page although the list was scrolled away from its edge, or kept the list from scrolling. The page now claims a drag only for movement along its own axis, and never with `DismissiblePageDismissDirection.none`. `DismissiblePageDismissDirection.all` still claims a drag in any direction.
 
 ## 2.1.1
 
