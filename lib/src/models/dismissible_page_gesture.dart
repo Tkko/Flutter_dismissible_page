@@ -99,6 +99,9 @@ final class DismissiblePageGesture {
   ///
   /// Page pixels are [DismissiblePageTransform.dragSensitivity] times finger
   /// pixels. Use [double.infinity] to dismiss by distance only.
+  ///
+  /// A drag that grabs a scrollable while it bounces past its edge always
+  /// dismisses by distance only.
   final double flingVelocity;
 
   /// Fraction of the page dimension the page must have moved before an

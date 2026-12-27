@@ -2,6 +2,7 @@ import 'package:dismissible_page_example/demo/models/demo_settings.dart';
 import 'package:dismissible_page_example/demo/models/models.dart';
 import 'package:dismissible_page_example/demo/pages/dismissible_page_demo.dart';
 import 'package:dismissible_page_example/demo/scenarios/chat.dart';
+import 'package:dismissible_page_example/demo/scenarios/dismissible_interactive_viewer.dart';
 import 'package:dismissible_page_example/demo/scenarios/music_player.dart';
 import 'package:dismissible_page_example/demo/scenarios/photo_gallery.dart';
 import 'package:dismissible_page_example/demo/scenarios/share_sheet.dart';
@@ -250,6 +251,55 @@ void main() {
       const Offset(0, 900),
     );
     expect(find.byType(PhotoViewerPage), findsNothing);
+  });
+
+  group('a second finger on the zoom page', () {
+    Future<(TestGesture, TestGesture)> pullWithTwo(WidgetTester tester) async {
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(navigatorKey: navigator, home: const Text('home')),
+      );
+      navigator.currentState!.push(
+        MaterialPageRoute<void>(builder: (_) => const ZoomableImagePage()),
+      );
+      await tester.pumpAndSettle();
+      final first =
+          await tester.startGesture(const Offset(400, 200), pointer: 1);
+      for (var i = 0; i < 10; i++) {
+        await first.moveBy(const Offset(0, 25));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final second =
+          await tester.startGesture(const Offset(300, 400), pointer: 2);
+      await tester.pumpAndSettle();
+      expect(find.byType(ZoomableImagePage), findsOneWidget);
+      return (first, second);
+    }
+
+    testWidgets('leaves it open until both lift', (tester) async {
+      final (first, second) = await pullWithTwo(tester);
+      await first.up();
+      await tester.pumpAndSettle();
+      expect(find.byType(ZoomableImagePage), findsOneWidget);
+      await second.up();
+      await tester.pumpAndSettle();
+      expect(find.byType(ZoomableImagePage), findsNothing);
+    });
+
+    testWidgets('can push it back', (tester) async {
+      final (first, second) = await pullWithTwo(tester);
+      for (var i = 0; i < 20; i++) {
+        await first.moveBy(const Offset(0, -20));
+        await second.moveBy(const Offset(0, -20));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await first.up();
+      await second.up();
+      await tester.pumpAndSettle();
+      expect(find.byType(ZoomableImagePage), findsOneWidget);
+      final page = tester.getRect(find.byType(InteractiveViewer));
+      expect(page.top, 0);
+    });
   });
 
   testWidgets('now playing closes with its chevron', (tester) async {

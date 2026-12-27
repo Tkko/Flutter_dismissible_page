@@ -79,9 +79,14 @@ class _DismissibleArbiter extends ChangeNotifier {
   DismissiblePageDragUpdateDetails? _details;
   bool _isDragging = false;
   Size _layoutSize = Size.zero;
+  Size _exitSize = Size.zero;
   TextDirection _textDirection = TextDirection.ltr;
 
   bool get isDragging => _isDragging;
+
+  /// Tells whether the page's route was popped or removed and is only still
+  /// there for its transition. Set by the widget that knows the route.
+  bool Function()? isRouteLeaving;
 
   /// What moves the page in the current drag: the page's own pan, or one
   /// scrollable. It keeps the page until it lets go, so nothing else that moves
@@ -150,13 +155,26 @@ class _DismissibleArbiter extends ChangeNotifier {
 
   /// Whether the page is leaving the screen.
   bool get isDismissing => _isExiting;
+
+  /// Whether the page is in use: dragged, waiting for a confirmation, or
+  /// leaving.
+  bool get isBusy => _isDragging || _isConfirming || _isExiting;
   bool get isAnimating => _animationController.isAnimating;
   bool get isOffsetNonZero => _dragOffset != Offset.zero;
   Offset get offset => _dragOffset;
 
-  void updateLayout(Size size, TextDirection textDirection) {
-    if (_layoutSize == size && _textDirection == textDirection) return;
+  /// Tells how large the page is, and how far it has to move to be off-screen.
+  void updateLayout(Size size, Size exitSize) {
+    _exitSize = exitSize;
+    if (_layoutSize == size) return;
     _layoutSize = size;
+    _details = null;
+    // The effects of a displaced page depend on its size.
+    if (isOffsetNonZero) _afterBuild(notifyListeners);
+  }
+
+  void updateTextDirection(TextDirection textDirection) {
+    if (_textDirection == textDirection) return;
     _textDirection = textDirection;
     _details = null;
   }
@@ -277,6 +295,24 @@ class _DismissibleArbiter extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Tells listeners that [isDragging] changed without the page moving. A list
+  // that changes or goes away ends the drag while widgets are being built or
+  // laid out, when listeners must not rebuild.
+  void _notifyDragEnded() {
+    _afterBuild(notifyListeners);
+  }
+
+  void _afterBuild(VoidCallback callback) {
+    final scheduler = SchedulerBinding.instance;
+    if (scheduler.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      scheduler.addPostFrameCallback((_) {
+        if (!_isDisposed) callback();
+      });
+    } else {
+      callback();
+    }
+  }
+
   void setOffset(Offset newOffset) {
     if (newOffset == _dragOffset) return;
     _publish(newOffset);
@@ -334,6 +370,23 @@ class _DismissibleArbiter extends ChangeNotifier {
     }
   }
 
+  /// Whether the page is displaced along [axis] to a side it cannot be dragged
+  /// to. A rebound that overshoots brings it there.
+  bool isOnForbiddenSide(Axis axis) {
+    final coordinate = axis == Axis.vertical
+        ? Offset(0, _dragOffset.dy)
+        : Offset(_dragOffset.dx, 0);
+    return coordinate != Offset.zero && !isDeltaAllowed(coordinate);
+  }
+
+  // The part of [delta] that moves a coordinate that may only be positive, or
+  // only negative when [sign] is -1. One that is on the other side can only
+  // move back.
+  static double _oneWayDelta(double current, double delta, int sign) {
+    final position = current * sign;
+    return (max(position + delta * sign, min(position, 0)) - position) * sign;
+  }
+
   /// Applies a drag delta constrained to allowed axes.
   void applyDelta(Offset delta) {
     if (_isConfirming || _isExiting) return;
@@ -343,25 +396,21 @@ class _DismissibleArbiter extends ChangeNotifier {
       case DismissiblePageDismissDirection.vertical:
         effectiveDelta = Offset(0, effectiveDelta.dy);
       case DismissiblePageDismissDirection.down:
-        final nextY = _dragOffset.dy + effectiveDelta.dy;
         effectiveDelta =
-            Offset(0, nextY >= 0 ? effectiveDelta.dy : -_dragOffset.dy);
+            Offset(0, _oneWayDelta(_dragOffset.dy, effectiveDelta.dy, 1));
       case DismissiblePageDismissDirection.up:
-        final nextY = _dragOffset.dy + effectiveDelta.dy;
         effectiveDelta =
-            Offset(0, nextY <= 0 ? effectiveDelta.dy : -_dragOffset.dy);
+            Offset(0, _oneWayDelta(_dragOffset.dy, effectiveDelta.dy, -1));
       case DismissiblePageDismissDirection.horizontal:
         effectiveDelta = Offset(effectiveDelta.dx, 0);
       case DismissiblePageDismissDirection.startToEnd:
         final sign = _textDirection == TextDirection.ltr ? 1 : -1;
-        final nextX = _dragOffset.dx + effectiveDelta.dx;
         effectiveDelta =
-            Offset(sign * nextX >= 0 ? effectiveDelta.dx : -_dragOffset.dx, 0);
+            Offset(_oneWayDelta(_dragOffset.dx, effectiveDelta.dx, sign), 0);
       case DismissiblePageDismissDirection.endToStart:
         final sign = _textDirection == TextDirection.ltr ? -1 : 1;
-        final nextX = _dragOffset.dx + effectiveDelta.dx;
         effectiveDelta =
-            Offset(sign * nextX >= 0 ? effectiveDelta.dx : -_dragOffset.dx, 0);
+            Offset(_oneWayDelta(_dragOffset.dx, effectiveDelta.dx, sign), 0);
       case DismissiblePageDismissDirection.all:
         if (gesture.lockAxis && effectiveDelta != Offset.zero) {
           _lockedAxis ??= effectiveDelta.dx.abs() > effectiveDelta.dy.abs()
@@ -382,22 +431,33 @@ class _DismissibleArbiter extends ChangeNotifier {
     _publish(_dragOffset + effectiveDelta);
   }
 
-  /// Ends the drag. [velocity] is the release velocity along the dismiss axis,
-  /// in the same pixels per second as the page [offset]. Another finger that
+  /// Ends the drag. [velocity] is the release velocity, in the same pixels per
+  /// second as the page [offset]. Another finger that
   /// drags on the page takes it over instead.
-  void endDrag({double velocity = 0.0}) {
+  ///
+  /// Without [canFling] an outward fling does not dismiss the page by itself:
+  /// it has to be past its dismiss threshold. Without [canDismiss] the page
+  /// goes back, wherever it is: the finger brought it home along its axis.
+  void endDrag({
+    Offset velocity = Offset.zero,
+    bool canFling = true,
+    bool canDismiss = true,
+  }) {
     if (!_isDragging || handOver()) return;
     _isDragging = false;
     _lockedAxis = null;
 
-    final shouldDismiss = switch (_flingDirection(velocity)) {
-      _FlingDirection.outward => true,
-      _FlingDirection.inward => false,
-      _FlingDirection.none => _hasReachedDismissThreshold,
-    };
+    final axisVelocity = _isHorizontalAxis ? velocity.dx : velocity.dy;
+    final shouldDismiss = canDismiss &&
+        switch (_flingDirection(velocity)) {
+          _FlingDirection.outward => canFling || _hasReachedDismissThreshold,
+          _FlingDirection.inward => false,
+          _FlingDirection.none => _hasReachedDismissThreshold,
+        };
 
     if (shouldDismiss && isOffsetNonZero) {
       _fireDragEnd();
+      _notifyDragEnded();
       _confirmDismiss(
         onConfirmed: (resumedVelocity) {
           onDismissStart?.call();
@@ -410,11 +470,12 @@ class _DismissibleArbiter extends ChangeNotifier {
         onDenied: (resumedVelocity) {
           if (isOffsetNonZero) animateToZero(resumedVelocity);
         },
-        velocity: velocity,
+        velocity: axisVelocity,
       );
     } else {
-      if (isOffsetNonZero) animateToZero(velocity);
+      if (isOffsetNonZero) animateToZero(axisVelocity);
       _fireDragEnd();
+      _notifyDragEnded();
     }
   }
 
@@ -423,7 +484,8 @@ class _DismissibleArbiter extends ChangeNotifier {
   /// A synchronous answer is acted on at once, with the release [velocity].
   /// A pending one holds the page where it is, ignoring new drags, and the
   /// continuation resumes from rest. An answer that arrives after the
-  /// question was abandoned (the page was reset or disposed) is dropped.
+  /// question was abandoned (the page was reset or disposed, or its route was
+  /// popped meanwhile) is dropped. When [onWillDismiss] throws, the page stays.
   void _confirmDismiss({
     required void Function(double velocity) onConfirmed,
     required void Function(double velocity) onDenied,
@@ -434,7 +496,13 @@ class _DismissibleArbiter extends ChangeNotifier {
       onConfirmed(velocity);
       return;
     }
-    final answer = callback();
+    final FutureOr<bool> answer;
+    try {
+      answer = callback();
+    } catch (_) {
+      onDenied(velocity);
+      rethrow;
+    }
     if (answer is bool) {
       answer ? onConfirmed(velocity) : onDenied(velocity);
       return;
@@ -448,6 +516,7 @@ class _DismissibleArbiter extends ChangeNotifier {
         (allowed) {
           if (!isCurrent()) return;
           _isConfirming = false;
+          if (isRouteLeaving?.call() ?? false) return;
           allowed ? onConfirmed(0) : onDenied(0);
         },
         onError: (Object error, StackTrace stackTrace) {
@@ -473,10 +542,17 @@ class _DismissibleArbiter extends ChangeNotifier {
     _animationStartOffset = Offset.zero;
     _animationTargetOffset = Offset.zero;
     setOffset(Offset.zero);
-    if (wasDragging) _fireDragCancel();
+    if (wasDragging) {
+      _fireDragCancel();
+      _notifyDragEnded();
+    }
   }
 
-  bool get _hasReachedDismissThreshold {
+  bool get _hasReachedDismissThreshold =>
+      _isPastThresholdAlong(Axis.horizontal) ||
+      _isPastThresholdAlong(Axis.vertical);
+
+  bool _isPastThresholdAlong(Axis axis) {
     if (_layoutSize.isEmpty) return false;
 
     final horizontalSide =
@@ -486,14 +562,16 @@ class _DismissibleArbiter extends ChangeNotifier {
     final verticalSide =
         _dragOffset.dy > 0 ? DismissiblePageSide.down : DismissiblePageSide.up;
 
-    return (isDeltaAllowed(Offset(_dragOffset.dx, 0)) &&
-            _dragOffset.dx != 0 &&
-            _dragOffset.dx.abs() / _layoutSize.width >=
-                (dismissThresholds[horizontalSide] ?? _kDismissThreshold)) ||
-        (isDeltaAllowed(Offset(0, _dragOffset.dy)) &&
-            _dragOffset.dy != 0 &&
-            _dragOffset.dy.abs() / _layoutSize.height >=
-                (dismissThresholds[verticalSide] ?? _kDismissThreshold));
+    return switch (axis) {
+      Axis.horizontal => isDeltaAllowed(Offset(_dragOffset.dx, 0)) &&
+          _dragOffset.dx != 0 &&
+          _dragOffset.dx.abs() / _layoutSize.width >=
+              (dismissThresholds[horizontalSide] ?? _kDismissThreshold),
+      Axis.vertical => isDeltaAllowed(Offset(0, _dragOffset.dy)) &&
+          _dragOffset.dy != 0 &&
+          _dragOffset.dy.abs() / _layoutSize.height >=
+              (dismissThresholds[verticalSide] ?? _kDismissThreshold),
+    };
   }
 
   bool get _isHorizontalAxis => switch (direction) {
@@ -511,9 +589,29 @@ class _DismissibleArbiter extends ChangeNotifier {
   ///
   /// The two are deliberately asymmetric: a retreat needs only a hint of
   /// speed, an outward fling needs a clearly fast one and some distance. When
-  /// in doubt the page stays.
-  _FlingDirection _flingDirection(double velocity) {
+  /// in doubt the page stays. So a retreat also counts along an axis that is
+  /// past its threshold while the page moved further along the other one.
+  _FlingDirection _flingDirection(Offset velocity) {
+    final fling = _axisFling(velocity);
+    if (fling == _FlingDirection.none &&
+        (_isRetreating(Axis.horizontal, velocity.dx) ||
+            _isRetreating(Axis.vertical, velocity.dy))) {
+      return _FlingDirection.inward;
+    }
+    return fling;
+  }
+
+  bool _isRetreating(Axis axis, double velocity) {
+    final coordinate =
+        axis == Axis.horizontal ? _dragOffset.dx : _dragOffset.dy;
+    return coordinate * velocity < 0 &&
+        velocity.abs() > gesture.cancelVelocity &&
+        _isPastThresholdAlong(axis);
+  }
+
+  _FlingDirection _axisFling(Offset pixelsPerSecond) {
     final isHorizontal = _isHorizontalAxis;
+    final velocity = isHorizontal ? pixelsPerSecond.dx : pixelsPerSecond.dy;
     final coordinate = isHorizontal ? _dragOffset.dx : _dragOffset.dy;
     if (coordinate == 0) return _FlingDirection.none;
 
@@ -539,16 +637,8 @@ class _DismissibleArbiter extends ChangeNotifier {
     _isDragging = false;
     _lockedAxis = null;
     if (isOffsetNonZero) animateToZero();
-    // A list that changes or goes away cancels the drag while widgets are being
-    // built or laid out, when a callback must not call setState.
-    final scheduler = SchedulerBinding.instance;
-    if (scheduler.schedulerPhase == SchedulerPhase.persistentCallbacks) {
-      scheduler.addPostFrameCallback((_) {
-        if (!_isDisposed) _fireDragCancel();
-      });
-    } else {
-      _fireDragCancel();
-    }
+    _afterBuild(_fireDragCancel);
+    _notifyDragEnded();
   }
 
   /// Lets a new touch take hold of a page that has left the screen but was not
@@ -567,13 +657,16 @@ class _DismissibleArbiter extends ChangeNotifier {
   ///
   /// Leaves from [side], or from the side the configured direction dismisses
   /// towards. Does nothing while an exit is already running. A drag in progress
-  /// is cancelled, so its release does not dismiss the page again.
+  /// is cancelled, so its release does not dismiss the page again. Once the
+  /// page's route was popped there is nothing left to dismiss.
   void dismiss({DismissiblePageSide? side}) {
     if (_isExiting || _isConfirming) return;
+    if (isRouteLeaving?.call() ?? false) return;
     if (_isDragging) {
       _isDragging = false;
       _lockedAxis = null;
       _fireDragCancel();
+      _notifyDragEnded();
     }
     _confirmDismiss(
       onConfirmed: (_) => _dismissNow(side),
@@ -591,8 +684,8 @@ class _DismissibleArbiter extends ChangeNotifier {
       return;
     }
 
-    final width = _layoutSize.width;
-    final height = _layoutSize.height;
+    final width = _exitSize.width;
+    final height = _exitSize.height;
     final isLtr = _textDirection == TextDirection.ltr;
     final target = switch (side ?? _defaultExitSide) {
       DismissiblePageSide.up => Offset(0, -height),
@@ -622,8 +715,8 @@ class _DismissibleArbiter extends ChangeNotifier {
 
   void animateOut(double velocity) {
     final target = _isHorizontalAxis
-        ? Offset(_dragOffset.dx.sign * _layoutSize.width, _dragOffset.dy)
-        : Offset(_dragOffset.dx, _dragOffset.dy.sign * _layoutSize.height);
+        ? Offset(_dragOffset.dx.sign * _exitSize.width, _dragOffset.dy)
+        : Offset(_dragOffset.dx, _dragOffset.dy.sign * _exitSize.height);
     final distance = (target - _dragOffset).distance;
     final speed = velocity.abs();
 
@@ -688,9 +781,11 @@ class _DismissibleArbiter extends ChangeNotifier {
     if (duration == null && rebound is DismissiblePageSpringRebound) {
       // The spring runs on the fraction of the way to the target, so the
       // velocity is projected onto the line between start and target.
-      final fractionVelocity =
-          (velocity.dx * delta.dx + velocity.dy * delta.dy) /
-              delta.distanceSquared;
+      final fractionVelocity = min(
+        (velocity.dx * delta.dx + velocity.dy * delta.dy) /
+            delta.distanceSquared,
+        rebound._maxFractionVelocity,
+      );
       _animationController.animateWith(
         SpringSimulation(
           rebound._spring,

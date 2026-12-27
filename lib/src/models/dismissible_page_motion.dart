@@ -15,8 +15,8 @@ sealed class DismissiblePageRebound {
 
   /// A physics-based rebound that starts from the release velocity.
   ///
-  /// A damping ratio of 1 settles without overshoot, lower values overshoot
-  /// the origin and oscillate before settling.
+  /// A damping ratio of 1 or more settles without overshoot, however fast the
+  /// release. Lower values overshoot the origin and oscillate before settling.
   const factory DismissiblePageRebound.spring({
     double stiffness,
     double dampingRatio,
@@ -75,6 +75,13 @@ final class DismissiblePageSpringRebound extends DismissiblePageRebound {
         stiffness: stiffness,
         ratio: dampingRatio,
       );
+
+  // How fast the spring may start, in distances to the origin per second. A
+  // damped spring overshoots as well when it is pushed harder than this.
+  double get _maxFractionVelocity => dampingRatio < 1
+      ? double.infinity
+      : sqrt(stiffness) *
+          (dampingRatio + sqrt(dampingRatio * dampingRatio - 1));
 
   @override
   bool operator ==(Object other) =>

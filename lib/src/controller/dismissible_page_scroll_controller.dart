@@ -4,12 +4,28 @@ part of '../dismissible_page.dart';
 double _physicalScrollDelta(double delta, AxisDirection direction) =>
     axisDirectionIsReversed(direction) ? -delta : delta;
 
+// Whether a scrollable is bouncing past an edge. One that has all but settled
+// counts as resting there.
+bool _isBouncing(ScrollMetrics metrics) =>
+    metrics.pixels < metrics.minScrollExtent - _kEdgeTolerance ||
+    metrics.pixels > metrics.maxScrollExtent + _kEdgeTolerance;
+
+// Whether a drag comes from a scrollbar thumb. A thumb moves the list by a
+// multiple of the finger's movement, so the page cannot follow it. Unlike a
+// finger on the list, it reports neither a time nor a device.
+bool _isScrollbarDrag(DragStartDetails? details) =>
+    details != null && details.sourceTimeStamp == null && details.kind == null;
+
 /// A [ScrollController] that seamlessly bridges a scrollable widget
 /// ([ListView], [CustomScrollView], [GridView], etc.) with a [DismissiblePage].
 ///
 /// Automatically coordinates with [BouncingScrollPhysics] (iOS) and
 /// [ClampingScrollPhysics] (Android) to preserve authentic scroll friction,
 /// velocity, and spring simulations while enabling drag-to-dismiss.
+///
+/// A drag that code starts with [ScrollPosition.drag] moves the page only when
+/// its [DragStartDetails] have a `kind` or a `sourceTimeStamp`. Without both it
+/// counts as a scrollbar thumb, which only scrolls the list.
 class DismissiblePageScrollController extends ScrollController {
   DismissiblePageScrollController({
     super.initialScrollOffset,
@@ -29,11 +45,19 @@ class DismissiblePageScrollController extends ScrollController {
       physics: physics,
       context: context,
       oldPosition: oldPosition,
-      getArbiter: () => _arbiter,
+      owner: this,
       initialPixels: initialScrollOffset,
       keepScrollOffset: keepScrollOffset,
       debugLabel: debugLabel,
     );
+  }
+
+  // Flutter keeps the position of a list whose controller is replaced by
+  // another one of the same type, and only attaches it to the new one.
+  @override
+  void attach(ScrollPosition position) {
+    if (position is _DismissiblePageScrollPosition) position.changeOwner(this);
+    super.attach(position);
   }
 }
 
@@ -41,33 +65,93 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
   _DismissiblePageScrollPosition({
     required super.physics,
     required super.context,
-    required this.getArbiter,
+    required this.owner,
     super.initialPixels,
     super.keepScrollOffset,
     super.oldPosition,
     super.debugLabel,
   });
 
-  final _DismissibleArbiter? Function() getArbiter;
+  /// The controller this position belongs to, also after it was detached.
+  DismissiblePageScrollController owner;
 
-  _DismissibleArbiter? get _arbiter => getArbiter();
+  _DismissibleArbiter? get _arbiter => owner._arbiter;
+
+  /// Hands this position to [controller]. A page that it was dragging, and that
+  /// does not come along, goes back: it would not hear of the drag's end.
+  void changeOwner(DismissiblePageScrollController controller) {
+    final previous = _arbiter;
+    owner = controller;
+    if (!_isDismissDragging || previous == null || previous == _arbiter) return;
+    _isDismissDragging = false;
+    previous.release(this);
+    if (previous.driver == this) previous.cancelDrag();
+  }
 
   bool _isDismissDragging = false;
 
+  // Whether the last move of the finger was meant for the page, also when the
+  // page did not follow: another finger holds it, or it waits for a
+  // confirmation. Lifting the finger then does not fling the list.
+  bool _lastMoveWasForPage = false;
+
   // Where the scrollable was when the finger went down. A pull only dismisses
   // the page when the gesture began at that edge: scrolling quickly to the top
-  // and carrying on must not turn into a dismissal. Neither does grabbing the
-  // list during a bounce: that drag belongs to the bounce, which would
-  // otherwise stay frozen under the moving page.
+  // and carrying on must not turn into a dismissal. A list that is grabbed
+  // while it bounces past an edge counts as being at that edge.
   bool _dragBeganAtStart = false;
   bool _dragBeganAtEnd = false;
 
-  // Whether this drag began inside the page's drag region. Decided per drag,
-  // from where its own finger went down, so other fingers do not matter.
+  // Whether the finger grabbed the list during a bounce. Quick flicks to the
+  // edge can land there, so such a drag dismisses by distance, not by speed.
+  bool _dragBeganInBounce = false;
+
+  // Whether this drag began inside the page's drag region, and not on a
+  // scrollbar. Decided per drag, from where its own finger went down, so other
+  // fingers do not matter.
   bool _dragInRegion = true;
 
   // The pointer of this drag, or null when it is not known.
   int? _dragPointer;
+
+  // Brings a list that was grabbed during a bounce back to its edge while the
+  // finger moves the page. The finger's drag stays the scroll activity.
+  AnimationController? _settling;
+
+  void _settleUnderPage([double velocity = 0]) {
+    if (_settling != null || !outOfRange) return;
+    final simulation = physics.createBallisticSimulation(this, velocity);
+    if (simulation == null) return;
+    _settling = AnimationController.unbounded(vsync: context.vsync)
+      ..addListener(_tickSettling)
+      ..animateWith(simulation);
+  }
+
+  void _tickSettling() => setPixels(_settling!.value);
+
+  void _stopSettling() {
+    _settling?.dispose();
+    _settling = null;
+  }
+
+  // The list follows the finger from where it is.
+  void _scrollByFinger(double delta) {
+    _stopSettling();
+    _lastMoveWasForPage = false;
+    super.applyUserOffset(delta);
+  }
+
+  @override
+  void applyNewDimensions() {
+    super.applyNewDimensions();
+    // The edge may have moved.
+    final settling = _settling;
+    if (settling != null) {
+      final velocity = settling.velocity;
+      _stopSettling();
+      _settleUnderPage(velocity);
+    }
+  }
 
   // Flutter replaces the position of a list, for example when its physics
   // change, and moves a drag in progress to the new one.
@@ -80,21 +164,32 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
     }
     _dragBeganAtStart = other._dragBeganAtStart;
     _dragBeganAtEnd = other._dragBeganAtEnd;
+    _dragBeganInBounce = other._dragBeganInBounce;
     _dragInRegion = other._dragInRegion;
     _dragPointer = other._dragPointer;
     _isDismissDragging = other._isDismissDragging;
+    _lastMoveWasForPage = other._lastMoveWasForPage;
     other._isDismissDragging = false;
     _arbiter?.replaceSource(other, this);
+    final settling = other._settling;
+    if (settling != null) {
+      final velocity = settling.velocity;
+      other._stopSettling();
+      _settleUnderPage(velocity);
+    }
   }
 
   @override
   Drag drag(DragStartDetails details, VoidCallback dragCancelCallback) {
-    _dragInRegion = _arbiter?.isInDragRegion(details.globalPosition) ?? true;
+    _dragInRegion = !_isScrollbarDrag(details) &&
+        (_arbiter?.isInDragRegion(details.globalPosition) ?? true);
     _dragPointer = _arbiter?.pointerLocator?.call(details.globalPosition);
-    _dragBeganAtStart =
-        !outOfRange && pixels <= minScrollExtent + _kEdgeTolerance;
-    _dragBeganAtEnd =
-        !outOfRange && pixels >= maxScrollExtent - _kEdgeTolerance;
+    _dragBeganAtStart = pixels <= minScrollExtent + _kEdgeTolerance;
+    _dragBeganAtEnd = pixels >= maxScrollExtent - _kEdgeTolerance;
+    _dragBeganInBounce = _isBouncing(this);
+    // Bouncing physics add the speed of the bounce to the release velocity,
+    // which would push the page. A null activity only drops that speed.
+    if (_arbiter != null && outOfRange) super.beginActivity(null);
     return super.drag(details, dragCancelCallback);
   }
 
@@ -104,7 +199,7 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
     if (arbiter == null ||
         arbiter.direction == DismissiblePageDismissDirection.none ||
         !_dragInRegion) {
-      super.applyUserOffset(delta);
+      _scrollByFinger(delta);
       return;
     }
 
@@ -115,9 +210,23 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
     );
     final sensitivity = arbiter.dragSensitivity;
 
+    // A page past its origin on a side it cannot be dragged to only goes home.
+    // Moving on that way scrolls the list.
+    if (currentCoord * delta > 0 && arbiter.isOnForbiddenSide(axis)) {
+      if (_isDismissDragging) {
+        _isDismissDragging = false;
+        arbiter.release(this);
+        if (arbiter.driver == this) arbiter.endDrag(canDismiss: false);
+      }
+      _scrollByFinger(delta);
+      return;
+    }
+
     // 1. If page is currently offset away from origin:
     // Any reverse drag must return the page to origin first (Fixes Issue #36)
     if (currentCoord != 0) {
+      _lastMoveWasForPage = true;
+      _settleUnderPage();
       // Another finger can hold the page, which moves only with that one. This
       // drag takes over when that finger lifts, so its end counts from now on.
       _isDismissDragging = true;
@@ -141,7 +250,9 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
           );
           // The page is home again; the rest of the gesture belongs to the list.
           _isDismissDragging = false;
-          arbiter.endDrag();
+          _lastMoveWasForPage = false;
+          _stopSettling();
+          arbiter.endDrag(canDismiss: false);
           if (leftover != 0.0) {
             applyUserOffset(leftover);
           }
@@ -173,9 +284,11 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
       if (arbiter.isDeltaAllowed(offsetDelta) && !arbiter.isHeldByOther(this)) {
         arbiter.claim(this, _dragPointer);
         if (toEdge != 0) {
-          super.applyUserOffset(toEdge);
+          _scrollByFinger(toEdge);
         }
+        _settleUnderPage();
         _isDismissDragging = true;
+        _lastMoveWasForPage = true;
         arbiter
           ..startDrag()
           ..applyDelta(offsetDelta);
@@ -183,7 +296,7 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
       }
     }
 
-    super.applyUserOffset(delta);
+    _scrollByFinger(delta);
   }
 
   // The finger's drag ends in [goBallistic]. Any other activity that replaces
@@ -191,6 +304,10 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
   // the finger, so the page goes back instead of being released.
   @override
   void beginActivity(ScrollActivity? newActivity) {
+    if (newActivity != null) {
+      _stopSettling();
+      _lastMoveWasForPage = false;
+    }
     if (_isDismissDragging &&
         newActivity != null &&
         newActivity is! DragScrollActivity) {
@@ -204,6 +321,8 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
   @override
   void goBallistic(double velocity) {
     final wasDismissDragging = _isDismissDragging;
+    final lastMoveWasForPage = _lastMoveWasForPage;
+    final settlingVelocity = _settling?.velocity ?? 0;
     _isDismissDragging = false;
     final arbiter = _arbiter?..release(this);
     if (wasDismissDragging &&
@@ -217,20 +336,31 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
         if (!arbiter.handOver()) arbiter.cancelDrag();
       } else {
         // The velocity is the finger's; the arbiter works in page pixels.
+        final pageVelocity = _physicalScrollDelta(-velocity, axisDirection) *
+            arbiter.dragSensitivity;
         arbiter.endDrag(
-          velocity: _physicalScrollDelta(-velocity, axisDirection) *
-              arbiter.dragSensitivity,
+          velocity: axis == Axis.vertical
+              ? Offset(0, pageVelocity)
+              : Offset(pageVelocity, 0),
+          canFling: !_dragBeganInBounce,
         );
       }
-      beginActivity(IdleScrollActivity(this));
+    } else if (!lastMoveWasForPage) {
+      super.goBallistic(velocity);
       return;
     }
 
-    super.goBallistic(velocity);
+    if (outOfRange) {
+      // Still on its way back to the edge, which it finishes by itself.
+      super.goBallistic(settlingVelocity);
+    } else {
+      beginActivity(IdleScrollActivity(this));
+    }
   }
 
   @override
   void dispose() {
+    _stopSettling();
     if (_isDismissDragging) {
       _isDismissDragging = false;
       final arbiter = _arbiter?..release(this);

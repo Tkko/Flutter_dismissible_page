@@ -178,7 +178,7 @@ DismissiblePage(
 )
 ```
 
-- Up/down values are fractions of page height, start/end values are fractions of page width. For a 600 px tall page, `down: 0.20` requires 120 px of downward displacement.
+- Up/down values are fractions of page height, start/end values are fractions of page width, measured on the page itself, also when it is smaller than its parent. For a 600 px tall page, `down: 0.20` requires 120 px of downward displacement.
 - `transform.dragSensitivity` still determines how finger movement translates into page displacement.
 - `start` means left in LTR and right in RTL, `end` the opposite. So `startToEnd` uses the `end` threshold and `endToStart` uses the `start` threshold.
 - With `all`, a diagonal drag dismisses when either axis reaches its threshold.
@@ -285,7 +285,7 @@ DismissiblePage(
 )
 ```
 
-`onDismissStart` fires right before `onDismissed`, after the confirmation.
+`onDismissStart` fires right before `onDismissed`, after the confirmation. If the page's route is popped while a future is pending, for example with the back button, the answer is ignored.
 
 </details>
 
@@ -392,6 +392,8 @@ Dismissing needs clear intent, and the defaults lean towards keeping the page:
 - A release past the threshold that drifts back towards the origin (faster than `cancelVelocity`) cancels, even though the page was far enough.
 - A fling only dismisses before the threshold when it is fast (`flingVelocity`) and the page has already moved `flingMinDistance`.
 - A pull on a scrollable only dismisses the page when the gesture began at that edge. Scrolling quickly to the top and carrying on stays a scroll. Lift and pull again to dismiss.
+- A pull that grabs a list while it still bounces at its edge moves the page too, but dismisses by distance only (`dismissThresholds`), never by fling speed, so repeated flicks to the top don't close the page by speed.
+- Dragging a scrollbar thumb only scrolls the list. A drag that your code forwards with `ScrollPosition.drag` counts as one unless its `DragStartDetails` have a `kind` or `sourceTimeStamp`, so pass on the ones you received.
 - `onDragUpdate` reports `details.willDismiss`, true while letting go would dismiss by distance, so you can show a "release to close" hint.
 
 If the page contains something draggable that competes with the dismiss gesture, such as a zoomable image or a slider, set `enabled: false` while it is in use.

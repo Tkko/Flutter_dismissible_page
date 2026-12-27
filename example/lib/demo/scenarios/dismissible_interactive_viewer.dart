@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dismissible_page/dismissible_page.dart';
 import 'package:dismissible_page_example/demo/scenarios/demo_data.dart';
 import 'package:dismissible_page_example/demo/widgets/demo_image.dart';
@@ -111,6 +113,7 @@ class _DismissibleInteractiveViewerState
   Animation<Matrix4>? _animation;
   TapDownDetails? _doubleTapDetails;
   bool _isOverScrolling = false;
+  final Set<int> _pointers = {};
   bool _internalController = false;
 
   @override
@@ -197,10 +200,6 @@ class _DismissibleInteractiveViewerState
     );
   }
 
-  void _onInteractionStart(ScaleStartDetails details) {
-    _isOverScrolling = false;
-  }
-
   void _onInteractionUpdate(ScaleUpdateDetails details, BuildContext context) {
     final scale = _controller.value.getMaxScaleOnAxis();
     // In scene coordinates, 0 is the top edge of the child content.
@@ -260,29 +259,45 @@ class _DismissibleInteractiveViewerState
   }
 
   void _onInteractionEnd(ScaleEndDetails details, BuildContext context) {
-    if (_isOverScrolling) {
-      _isOverScrolling = false;
-      ScrollEndNotification(
-        metrics: _metrics(context),
-        context: context,
-        dragDetails: DragEndDetails(velocity: details.velocity),
-      ).dispatch(context);
-    }
+    // Also called when a finger joins or leaves the gesture. The page is only
+    // released once the last one lifts.
+    if (details.pointerCount == 0) _release(details.velocity);
+  }
+
+  void _release(Velocity velocity) {
+    if (!_isOverScrolling || !mounted) return;
+    _isOverScrolling = false;
+    ScrollEndNotification(
+      metrics: _metrics(context),
+      context: context,
+      dragDetails: DragEndDetails(velocity: velocity),
+    ).dispatch(context);
+  }
+
+  // InteractiveViewer reports no end when the last of several fingers lifts
+  // without having moved on its own. This runs after it had its chance to.
+  void _removePointer(PointerEvent event) {
+    _pointers.remove(event.pointer);
+    if (_pointers.isEmpty) scheduleMicrotask(() => _release(Velocity.zero));
   }
 
   @override
   Widget build(BuildContext context) {
-    Widget content = SizedBox.expand(
-      child: InteractiveViewer(
-        transformationController: _controller,
-        minScale: widget.minScale,
-        maxScale: widget.maxScale,
-        clipBehavior: widget.clipBehavior,
-        onInteractionStart: _onInteractionStart,
-        onInteractionUpdate: (details) =>
-            _onInteractionUpdate(details, context),
-        onInteractionEnd: (details) => _onInteractionEnd(details, context),
-        child: Center(child: widget.child),
+    Widget content = Listener(
+      onPointerDown: (event) => _pointers.add(event.pointer),
+      onPointerUp: _removePointer,
+      onPointerCancel: _removePointer,
+      child: SizedBox.expand(
+        child: InteractiveViewer(
+          transformationController: _controller,
+          minScale: widget.minScale,
+          maxScale: widget.maxScale,
+          clipBehavior: widget.clipBehavior,
+          onInteractionUpdate: (details) =>
+              _onInteractionUpdate(details, context),
+          onInteractionEnd: (details) => _onInteractionEnd(details, context),
+          child: Center(child: widget.child),
+        ),
       ),
     );
 
