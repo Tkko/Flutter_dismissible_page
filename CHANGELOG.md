@@ -1,4 +1,4 @@
-## Unreleased
+## 3.0.1
 
 - Fixed a pull being ignored while a list that uses the page's controller is still bouncing at its edge (`BouncingScrollPhysics`). The page now follows the finger, and the list settles at its edge under it.
 - A drag that grabs a list during a bounce, with any controller, dismisses the page by distance only (`dismissThresholds`), not by `flingVelocity`, so flicking to the top repeatedly doesn't close the page by speed.
