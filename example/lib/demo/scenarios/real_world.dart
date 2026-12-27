@@ -9,7 +9,7 @@ import 'package:dismissible_page_example/demo/scenarios/dismissible_interactive_
 import 'package:dismissible_page_example/demo/widgets/dismissible_screen.dart';
 import 'package:dismissible_page_example/demo/widgets/scenario_card.dart';
 import 'package:dismissible_page/dismissible_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:dismissible_page_example/demo/theme/demo_text.dart';
 
 /// The home screen section that opens one mini-app per real-world pattern.

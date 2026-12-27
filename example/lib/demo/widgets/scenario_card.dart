@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:dismissible_page_example/demo/theme/demo_text.dart';
 
 class ScenarioCard extends StatelessWidget {

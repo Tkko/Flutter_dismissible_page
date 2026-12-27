@@ -2,7 +2,7 @@ import 'package:dismissible_page_example/demo/pages/dismissible_page_demo.dart';
 import 'package:dismissible_page_example/demo/models/models.dart';
 import 'package:dismissible_page_example/demo/pages/story_page.dart';
 import 'package:dismissible_page_example/demo/widgets/cubic_page_view.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class StoriesWrapper extends StatefulWidget {
   final int parentIndex;

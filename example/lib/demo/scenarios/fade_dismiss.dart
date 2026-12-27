@@ -3,7 +3,7 @@ import 'package:dismissible_page_example/demo/scenarios/demo_data.dart';
 import 'package:dismissible_page_example/demo/theme/demo_text.dart';
 import 'package:dismissible_page_example/demo/widgets/demo_image.dart';
 import 'package:dismissible_page_example/demo/widgets/dismissible_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A real-world example demonstrating how to fade out the page content
 /// smoothly as the user drags it away, using [DismissiblePage.of] and

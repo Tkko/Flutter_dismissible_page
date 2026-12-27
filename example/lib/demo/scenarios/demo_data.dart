@@ -1,5 +1,5 @@
 import 'package:dismissible_page_example/demo/models/models.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class DemoPhoto {
   const DemoPhoto(this.url, this.title, this.place);

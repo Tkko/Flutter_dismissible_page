@@ -9,7 +9,7 @@ import 'package:dismissible_page_example/demo/scenarios/shop.dart';
 import 'package:dismissible_page_example/demo/scenarios/today.dart';
 import 'package:dismissible_page_example/demo/widgets/dismissible_screen.dart';
 import 'package:dismissible_page_example/demo/widgets/expanding_hero.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Future<void> pumpApp(WidgetTester tester, Widget home) async {
