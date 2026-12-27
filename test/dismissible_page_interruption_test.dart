@@ -786,13 +786,18 @@ void main() {
         final (pull, log, _) = await pullAndChange(
           tester,
           own: own,
-          (controller, changed) => ListView.builder(
-            controller: controller,
-            primary: false,
-            physics: const ClampingScrollPhysics(),
-            itemExtent: 100,
-            itemCount: changed ? 2 : 50,
-            itemBuilder: (_, index) => Text('Item $index'),
+          // Without the overscroll indicator: Flutter 3.27's own one throws when
+          // a list drops its drag during layout, also without this package.
+          (controller, changed) => ScrollConfiguration(
+            behavior: const ScrollBehavior().copyWith(overscroll: false),
+            child: ListView.builder(
+              controller: controller,
+              primary: false,
+              physics: const ClampingScrollPhysics(),
+              itemExtent: 100,
+              itemCount: changed ? 2 : 50,
+              itemBuilder: (_, index) => Text('Item $index'),
+            ),
           ),
         );
         expect(log.offset, Offset.zero);
