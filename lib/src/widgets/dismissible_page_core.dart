@@ -67,6 +67,44 @@ class _DismissiblePageCore extends StatefulWidget {
   State<_DismissiblePageCore> createState() => _DismissiblePageCoreState();
 }
 
+/// A touch, or trackpad gesture, that is down on the page.
+class _PagePointer {
+  _PagePointer(this.down) : last = down;
+
+  /// Where it went down, in global coordinates.
+  final Offset down;
+
+  /// Where it is now.
+  Offset last;
+}
+
+/// How the current scroll of one scrollable began.
+class _ScrollGesture {
+  const _ScrollGesture({
+    this.beganAtStart = false,
+    this.beganAtEnd = false,
+    this.inRegion = true,
+    this.pointer,
+  });
+
+  /// Where the scrollable was when the finger went down. A pull only dismisses
+  /// the page when the gesture began at that edge: scrolling quickly to the top
+  /// and carrying on must not turn into a dismissal.
+  final bool beganAtStart;
+  final bool beganAtEnd;
+
+  /// Whether the finger went down inside the drag region.
+  final bool inRegion;
+
+  /// The pointer that scrolls, or null when it is not known.
+  final int? pointer;
+
+  bool isArmed(ScrollMetrics metrics) =>
+      metrics.pixels < (metrics.minScrollExtent + metrics.maxScrollExtent) / 2
+          ? beganAtStart
+          : beganAtEnd;
+}
+
 class _DismissiblePageCoreState extends State<_DismissiblePageCore>
     with TickerProviderStateMixin {
   late _DismissibleArbiter _arbiter;
@@ -84,8 +122,22 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
   void initState() {
     super.initState();
     _initArbiter();
-    _arbiter.dragRegionTest = _isInDragRegion;
-    _effectiveController._arbiter = widget.enabled ? _arbiter : null;
+    _arbiter.dragRegionTest = _beganInDragRegion;
+    _attachController();
+  }
+
+  void _attachController() {
+    if (widget.enabled) {
+      _effectiveController._arbiter = _arbiter;
+    } else {
+      _detachController(_effectiveController);
+    }
+  }
+
+  // A controller can already belong to the page that replaces this one, which
+  // attaches before this page is disposed.
+  void _detachController(DismissiblePageScrollController? controller) {
+    if (controller?._arbiter == _arbiter) controller?._arbiter = null;
   }
 
   @override
@@ -102,7 +154,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
       onDismissStart: widget.onDismissStart,
     );
     if (widget.controller != oldWidget.controller) {
-      (oldWidget.controller ?? _internalController)?._arbiter = null;
+      _detachController(oldWidget.controller ?? _internalController);
     }
     _arbiter.updateConfig(
       direction: widget.direction,
@@ -118,7 +170,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
         if (mounted && !widget.enabled) _arbiter.reset();
       });
     }
-    _effectiveController._arbiter = widget.enabled ? _arbiter : null;
+    _attachController();
   }
 
   void _initArbiter() {
@@ -143,7 +195,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
 
   @override
   void dispose() {
-    (widget.controller ?? _internalController)?._arbiter = null;
+    _detachController(widget.controller ?? _internalController);
     _internalController?.dispose();
     _arbiter.dispose();
     super.dispose();
@@ -166,27 +218,101 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
     return region.contains(onPage, size, Directionality.of(context));
   }
 
+  // The pointers that are down on the page.
+  final Map<int, _PagePointer> _pointers = {};
+
+  void _handlePointerDown(PointerDownEvent event) {
+    _pointers[event.pointer] = _PagePointer(event.position);
+    if (mounted) _arbiter.handlePointerDown();
+  }
+
+  void _handlePointerMove(PointerMoveEvent event) {
+    _pointers[event.pointer]?.last = event.position;
+  }
+
+  void _handlePointerUp(PointerUpEvent event) {
+    _pointers.remove(event.pointer);
+  }
+
+  // The system took the pointer away, or a route was pushed or popped, which
+  // makes the Navigator cancel the pointers. Recognizers report that as the end
+  // of a drag, like a release, which would dismiss a page past its threshold.
+  // This runs before them, so they find no drag to end.
+  void _handlePointerCancel(PointerCancelEvent event) {
+    _pointers.remove(event.pointer);
+    if (mounted) _arbiter.cancelDrag();
+  }
+
+  void _handlePanZoomStart(PointerPanZoomStartEvent event) {
+    _pointers[event.pointer] = _PagePointer(event.position);
+    if (mounted) _arbiter.handlePointerDown();
+  }
+
+  void _handlePanZoomUpdate(PointerPanZoomUpdateEvent event) {
+    _pointers[event.pointer]?.last = event.position + event.pan;
+  }
+
+  void _handlePanZoomEnd(PointerPanZoomEndEvent event) {
+    _pointers.remove(event.pointer);
+  }
+
+  // The pointer of a drag that a scrollable reports at [globalPosition]. Drag
+  // details do not name their pointer, so it is the one closest to there.
+  int? _pointerAt(Offset globalPosition) {
+    int? closest;
+    var closestDistance = double.infinity;
+    for (final MapEntry(key: id, value: pointer) in _pointers.entries) {
+      final distance = min(
+        (pointer.last - globalPosition).distance,
+        (pointer.down - globalPosition).distance,
+      );
+      if (distance < closestDistance) {
+        closest = id;
+        closestDistance = distance;
+      }
+    }
+    return closest;
+  }
+
+  // Whether a drag that a scrollable reports at [globalPosition] began inside
+  // the drag region. Scrollables report where they recognized the drag, which
+  // is past the touch slop, so the region is tested where the finger went down.
+  bool _beganInDragRegion(Offset globalPosition) => _isInDragRegion(
+        _pointers[_pointerAt(globalPosition)]?.down ?? globalPosition,
+      );
+
+  // Whether the page could follow a drag along its axis. One that is displaced,
+  // for example by a rebound, can be grabbed and moved back as well.
+  bool _canFollow(Offset movement) =>
+      _arbiter.isOffsetNonZero || _arbiter.isDeltaAllowed(movement);
+
   // The pan of the page itself. A pointer that goes down outside the drag
   // region is not allowed, so it never enters the gesture arena and every
   // finger is judged on its own.
   GestureRecognizerFactory _panFactory(BuildContext context) {
     final gestureSettings = MediaQuery.maybeGestureSettingsOf(context);
     return GestureRecognizerFactoryWithHandlers<_RegionPanGestureRecognizer>(
-      () => _RegionPanGestureRecognizer(isInRegion: _isInDragRegion),
+      () => _RegionPanGestureRecognizer(
+        isInRegion: _isInDragRegion,
+        canFollow: _canFollow,
+      ),
       (recognizer) {
         recognizer
           ..direction = widget.direction
           ..dragStartBehavior = widget.dragStartBehavior
           ..gestureSettings = gestureSettings
+          // No onCancel: it reports a pointer that this pan never won, such as
+          // a second finger on a list, while a list may be dragging the page.
           ..onUpdate = _handlePanUpdate
-          ..onEnd = _handlePanEnd
-          ..onCancel = _handlePanCancel;
+          ..onEnd = _handlePanEnd;
       },
     );
   }
 
   void _handlePanUpdate(DragUpdateDetails details) {
-    _arbiter.applyDelta(details.delta);
+    _arbiter
+      ..driver = this
+      ..applyDelta(details.delta);
   }
 
   // Pointer velocities are finger speeds, while the page moves at
@@ -217,11 +343,13 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
     PointerDeviceKind.touch,
   );
 
-  void _applyScrollDelta(Offset delta, Duration? timeStamp) {
+  void _applyScrollDelta(Object source, Offset delta, Duration? timeStamp) {
     if (!_arbiter.isDragging) {
       _releaseTracker = VelocityTracker.withKind(PointerDeviceKind.touch);
     }
-    _arbiter.applyDelta(delta);
+    _arbiter
+      ..driver = source
+      ..applyDelta(delta);
     if (timeStamp != null) {
       _releaseTracker.addPosition(timeStamp, _arbiter.offset);
     }
@@ -240,24 +368,10 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
       ..endDrag();
   }
 
-  void _handlePanCancel() {
-    _arbiter.cancelDrag();
-  }
-
-  // Where the scrollable was when the finger went down. A pull only dismisses
-  // the page when the gesture began at that edge: scrolling quickly to the top
-  // and carrying on must not turn into a dismissal.
-  bool _scrollBeganAtStart = false;
-  bool _scrollBeganAtEnd = false;
-
-  // Whether the gesture that started the scroll went down inside the drag
-  // region. Decided once per scroll, from its own finger.
-  bool _scrollInRegion = true;
-
-  bool _isArmed(ScrollMetrics metrics) =>
-      metrics.pixels < (metrics.minScrollExtent + metrics.maxScrollExtent) / 2
-          ? _scrollBeganAtStart
-          : _scrollBeganAtEnd;
+  // How the current scroll of each scrollable began, by its context. Several can
+  // scroll at once, such as a list under a finger and a carousel that advances
+  // by itself.
+  final Expando<_ScrollGesture> _scrollGestures = Expando();
 
   bool _onScrollNotification(ScrollNotification notification) {
     if (widget.direction == DismissiblePageDismissDirection.none) {
@@ -280,23 +394,31 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
       return false;
     }
 
+    // Notifications made by hand may have no context; those count as one source.
+    final source = scrollContext ?? _scrollGestures;
+
     if (notification is ScrollStartNotification) {
       final metrics = notification.metrics;
-      _scrollBeganAtStart =
-          metrics.pixels <= metrics.minScrollExtent + _kEdgeTolerance;
-      _scrollBeganAtEnd =
-          metrics.pixels >= metrics.maxScrollExtent - _kEdgeTolerance;
-      final startDetails = notification.dragDetails;
-      _scrollInRegion =
-          startDetails == null || _isInDragRegion(startDetails.globalPosition);
+      final position = notification.dragDetails?.globalPosition;
+      _scrollGestures[source] = _ScrollGesture(
+        beganAtStart:
+            metrics.pixels <= metrics.minScrollExtent + _kEdgeTolerance,
+        beganAtEnd: metrics.pixels >= metrics.maxScrollExtent - _kEdgeTolerance,
+        inRegion: position == null || _beganInDragRegion(position),
+        pointer: position == null ? null : _pointerAt(position),
+      );
       return false;
     }
 
+    final gesture = _scrollGestures[source] ?? const _ScrollGesture();
+
     if (notification is OverscrollNotification) {
-      if (!_scrollInRegion) return false;
+      // A velocity means that a fling hit the edge, with no finger pulling.
+      if (!gesture.inRegion || notification.velocity != 0) return false;
       // Overscroll at the start edge reports a negative amount.
-      final armed =
-          notification.overscroll < 0 ? _scrollBeganAtStart : _scrollBeganAtEnd;
+      final armed = notification.overscroll < 0
+          ? gesture.beganAtStart
+          : gesture.beganAtEnd;
       if (!armed) return false;
       final physicalDelta = _physicalScrollDelta(
         -notification.overscroll,
@@ -306,7 +428,11 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
           ? Offset(0, physicalDelta)
           : Offset(physicalDelta, 0);
       if (_arbiter.isDeltaAllowed(delta)) {
-        _applyScrollDelta(delta, notification.dragDetails?.sourceTimeStamp);
+        _applyScrollDelta(
+          source,
+          delta,
+          notification.dragDetails?.sourceTimeStamp,
+        );
       }
       return false;
     }
@@ -317,7 +443,13 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
         // Movement without a finger is the list's own spring or fling: the
         // finger has lifted. Settle the page now rather than letting the
         // spring drag it back to the origin.
-        if (_arbiter.isDragging) {
+        if (_arbiter.isDragging && _arbiter.driver == source) {
+          if (_pointers.containsKey(gesture.pointer)) {
+            // The finger is still down, so code scrolls the list, which no
+            // longer follows the finger.
+            _arbiter.cancelDrag();
+            return false;
+          }
           _arbiter.endDrag(
             velocity: _axisVelocity(
               _releaseTracker.getVelocity().pixelsPerSecond,
@@ -328,7 +460,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
         return false;
       }
 
-      if (!_scrollInRegion) return false;
+      if (!gesture.inRegion) return false;
 
       final isVertical = notification.metrics.axis == Axis.vertical;
       final currentCoord = isVertical ? _arbiter.offset.dy : _arbiter.offset.dx;
@@ -347,7 +479,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
         }
         final delta =
             isVertical ? Offset(0, physicalDelta) : Offset(physicalDelta, 0);
-        _applyScrollDelta(delta, dragDetails.sourceTimeStamp);
+        _applyScrollDelta(source, delta, dragDetails.sourceTimeStamp);
         return false;
       }
 
@@ -358,18 +490,27 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
       final isLeavingRange = metrics.pixels < metrics.minScrollExtent
           ? scrollDelta < 0
           : metrics.pixels > metrics.maxScrollExtent && scrollDelta > 0;
-      if (isLeavingRange && _isArmed(metrics)) {
+      if (isLeavingRange && gesture.isArmed(metrics)) {
         if (_arbiter.isDeltaAllowed(dragDetails.delta)) {
-          _applyScrollDelta(dragDetails.delta, dragDetails.sourceTimeStamp);
+          _applyScrollDelta(
+            source,
+            dragDetails.delta,
+            dragDetails.sourceTimeStamp,
+          );
         }
       }
       return false;
     }
 
     if (notification is ScrollEndNotification) {
-      if (_arbiter.isDragging || _arbiter.isOffsetNonZero) {
+      if (_arbiter.isDragging && _arbiter.driver == source) {
         // Fling velocity comes from the drag that ended the scroll, if any.
         final endVelocity = notification.dragDetails?.velocity.pixelsPerSecond;
+        if (endVelocity == null && _pointers.containsKey(gesture.pointer)) {
+          // Stopped by code, such as jumpTo, while the finger is still down.
+          _arbiter.cancelDrag();
+          return false;
+        }
         _arbiter.endDrag(
           velocity: endVelocity == null ? 0 : _axisVelocity(endVelocity),
         );
@@ -428,62 +569,71 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
 
         final page = NotificationListener<ScrollNotification>(
           onNotification: _onScrollNotification,
-          child: RawGestureDetector(
-            behavior: widget.hitTestBehavior,
-            gestures: <Type, GestureRecognizerFactory>{
-              _RegionPanGestureRecognizer: _panFactory(context),
-            },
-            child: RepaintBoundary(
-              child: ListenableBuilder(
-                listenable: _arbiter,
-                builder: (context, child) {
-                  final details = _arbiter.currentDetails;
+          child: Listener(
+            onPointerDown: _handlePointerDown,
+            onPointerMove: _handlePointerMove,
+            onPointerUp: _handlePointerUp,
+            onPointerCancel: _handlePointerCancel,
+            onPointerPanZoomStart: _handlePanZoomStart,
+            onPointerPanZoomUpdate: _handlePanZoomUpdate,
+            onPointerPanZoomEnd: _handlePanZoomEnd,
+            child: RawGestureDetector(
+              behavior: widget.hitTestBehavior,
+              gestures: <Type, GestureRecognizerFactory>{
+                _RegionPanGestureRecognizer: _panFactory(context),
+              },
+              child: RepaintBoundary(
+                child: ListenableBuilder(
+                  listenable: _arbiter,
+                  builder: (context, child) {
+                    final details = _arbiter.currentDetails;
 
-                  var content = child!;
-                  if (hasRadius) {
-                    content = ClipRRect(
-                      borderRadius: BorderRadius.circular(details.radius),
-                      clipBehavior:
-                          details.radius > 0 ? Clip.antiAlias : Clip.none,
+                    var content = child!;
+                    if (hasRadius) {
+                      content = ClipRRect(
+                        borderRadius: BorderRadius.circular(details.radius),
+                        clipBehavior:
+                            details.radius > 0 ? Clip.antiAlias : Clip.none,
+                        child: content,
+                      );
+                    }
+
+                    Widget body = Transform(
+                      alignment: Alignment.center,
+                      transform: Matrix4.diagonal3Values(
+                        details.scale,
+                        details.scale,
+                        1,
+                      )..setTranslationRaw(
+                          details.offset.dx,
+                          details.offset.dy,
+                          0,
+                        ),
                       child: content,
                     );
-                  }
 
-                  Widget body = Transform(
-                    alignment: Alignment.center,
-                    transform: Matrix4.diagonal3Values(
-                      details.scale,
-                      details.scale,
-                      1,
-                    )..setTranslationRaw(
-                        details.offset.dx,
-                        details.offset.dy,
-                        0,
-                      ),
-                    child: content,
-                  );
-
-                  if (widget.contentPadding != EdgeInsets.zero) {
-                    body = Padding(
-                      padding: widget.contentPadding,
-                      child: body,
-                    );
-                  }
-
-                  if (hasBackground) {
-                    final bgColor =
-                        widget.background.resolveColor(details.progress);
-                    if (bgColor != null && bgColor.a > 0) {
-                      body = ColoredBox(
-                        color: bgColor,
+                    if (widget.contentPadding != EdgeInsets.zero) {
+                      body = Padding(
+                        padding: widget.contentPadding,
                         child: body,
                       );
                     }
-                  }
 
-                  return body;
-                },
-                child: contentWithController,
+                    if (hasBackground) {
+                      final bgColor =
+                          widget.background.resolveColor(details.progress);
+                      if (bgColor != null && bgColor.a > 0) {
+                        body = ColoredBox(
+                          color: bgColor,
+                          child: body,
+                        );
+                      }
+                    }
+
+                    return body;
+                  },
+                  child: contentWithController,
+                ),
               ),
             ),
           ),
@@ -508,22 +658,30 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
 /// that start where `isInRegion` says a drag may start.
 ///
 /// It claims a drag only for movement the page can follow: along the axis of
-/// [direction], or any movement with [DismissiblePageDismissDirection.all]. A
-/// plain pan also claims a drag for moving sideways, and takes it from a list
-/// that needs the rest of it.
+/// [direction] and accepted by `canFollow`, or any movement with
+/// [DismissiblePageDismissDirection.all]. A plain pan also claims a drag for
+/// moving sideways, or away from the only side the page leaves from, and takes
+/// it from a list that needs the rest of it.
 ///
 /// It stays a pan, rather than a vertical or horizontal drag recognizer, so
 /// that [direction] can change during a drag, and so that it keeps the longer
 /// pan slop: a child that pans still wins against the page.
 class _RegionPanGestureRecognizer extends PanGestureRecognizer {
-  _RegionPanGestureRecognizer({required this.isInRegion});
+  _RegionPanGestureRecognizer({
+    required this.isInRegion,
+    required this.canFollow,
+  });
 
   final bool Function(Offset globalPosition) isInRegion;
+
+  /// Whether the page could follow a movement along its axis.
+  final bool Function(Offset movement) canFollow;
 
   DismissiblePageDismissDirection direction =
       DismissiblePageDismissDirection.all;
 
   // How far the pointers moved along each axis of the page, in global pixels.
+  // Signed, so moving back and forth does not add up.
   Offset _moved = Offset.zero;
 
   @override
@@ -570,7 +728,10 @@ class _RegionPanGestureRecognizer extends PanGestureRecognizer {
     PointerDeviceKind pointerDeviceKind,
     double? deviceTouchSlop,
   ) {
-    final slop = computePanSlop(pointerDeviceKind, gestureSettings);
+    bool isClaimedBy(Offset movement) =>
+        movement.distance >
+            computePanSlop(pointerDeviceKind, gestureSettings) &&
+        canFollow(movement);
     return switch (direction) {
       DismissiblePageDismissDirection.all =>
         super.hasSufficientGlobalDistanceToAccept(
@@ -580,11 +741,11 @@ class _RegionPanGestureRecognizer extends PanGestureRecognizer {
       DismissiblePageDismissDirection.vertical ||
       DismissiblePageDismissDirection.up ||
       DismissiblePageDismissDirection.down =>
-        _moved.dy.abs() > slop,
+        isClaimedBy(Offset(0, _moved.dy)),
       DismissiblePageDismissDirection.horizontal ||
       DismissiblePageDismissDirection.startToEnd ||
       DismissiblePageDismissDirection.endToStart =>
-        _moved.dx.abs() > slop,
+        isClaimedBy(Offset(_moved.dx, 0)),
       DismissiblePageDismissDirection.none => false,
     };
   }

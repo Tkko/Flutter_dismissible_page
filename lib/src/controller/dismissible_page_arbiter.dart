@@ -83,6 +83,11 @@ class _DismissibleArbiter extends ChangeNotifier {
 
   bool get isDragging => _isDragging;
 
+  /// What moves the page in the current drag: the page's own pan, or one
+  /// scrollable. Only the driver's release ends the drag, so another
+  /// scrollable that moves meanwhile does not let go of the page.
+  Object? driver;
+
   /// Whether the page is leaving the screen.
   bool get isDismissing => _isExiting;
   bool get isAnimating => _animationController.isAnimating;
@@ -218,7 +223,7 @@ class _DismissibleArbiter extends ChangeNotifier {
   }
 
   void startDrag() {
-    if (_isDragging || _isConfirming) return;
+    if (_isDragging || _isConfirming || _isExiting) return;
     if (_animationController.isAnimating) {
       _animationController.stop();
     }
@@ -271,7 +276,7 @@ class _DismissibleArbiter extends ChangeNotifier {
 
   /// Applies a drag delta constrained to allowed axes.
   void applyDelta(Offset delta) {
-    if (_isConfirming) return;
+    if (_isConfirming || _isExiting) return;
     var effectiveDelta = delta * dragSensitivity;
 
     switch (direction) {
@@ -476,6 +481,13 @@ class _DismissibleArbiter extends ChangeNotifier {
     _fireDragCancel();
   }
 
+  /// Lets a new touch take hold of a page that has left the screen but was not
+  /// removed. A finger that was already down when the page left cannot: its
+  /// release would dismiss the page a second time.
+  void handlePointerDown() {
+    if (_isExiting && !isAnimating) _isExiting = false;
+  }
+
   void animateToZero([double velocity = 0]) {
     _animateTo(Offset.zero, _velocityVector(velocity));
   }
@@ -484,9 +496,15 @@ class _DismissibleArbiter extends ChangeNotifier {
   /// exit direction, then accelerates off-screen while [onDismissed] runs.
   ///
   /// Leaves from [side], or from the side the configured direction dismisses
-  /// towards. Does nothing while an exit is already running.
+  /// towards. Does nothing while an exit is already running. A drag in progress
+  /// is cancelled, so its release does not dismiss the page again.
   void dismiss({DismissiblePageSide? side}) {
     if (_isExiting || _isConfirming) return;
+    if (_isDragging) {
+      _isDragging = false;
+      _lockedAxis = null;
+      _fireDragCancel();
+    }
     _confirmDismiss(
       onConfirmed: (_) => _dismissNow(side),
       onDenied: (_) {
@@ -652,7 +670,7 @@ class _DismissibleArbiter extends ChangeNotifier {
     final isPast = _hasReachedDismissThreshold;
     if (isPast == _isPastThreshold) return;
     _isPastThreshold = isPast;
-    unawaited(HapticFeedback.mediumImpact());
+    unawaited(HapticFeedback.lightImpact());
   }
 
   @override
