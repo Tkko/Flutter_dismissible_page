@@ -3,6 +3,18 @@
 - Fixed a pull being ignored while a list that uses the page's controller is still bouncing at its edge (`BouncingScrollPhysics`). The page now follows the finger, and the list settles at its edge under it.
 - A drag that grabs a list during a bounce, with any controller, dismisses the page by distance only (`dismissThresholds`), not by `flingVelocity`, so flicking to the top repeatedly doesn't close the page by speed.
 - Fixed a list that uses the page's controller scrolling away when a finger that could not move the page lifts, because the page waits for `onWillDismiss` or another finger holds it.
+- Fixed a second route being popped when `onWillDismiss` answers, or `DismissiblePage.dismiss` is called, while the page's route is already being popped.
+- Fixed the page flying away when the thumb of an interactive scrollbar is dragged past the edge. A scrollbar now only scrolls its list. A drag that your code starts with `ScrollPosition.drag` has to pass a `kind` or `sourceTimeStamp` in its `DragStartDetails` to move the page, otherwise it counts as a scrollbar.
+- Fixed a list no longer moving the page after its `DismissiblePageScrollController` is replaced by another one.
+- Fixed the page staying displaced after the finger lifts when the controller of the page or its list is replaced, or `direction` becomes `none`, during a drag.
+- `DismissiblePage.of(context)` now notifies its listeners when a drag ends without the page moving, so `isDragging` doesn't look stuck.
+- Fixed a page that is still displaced sideways being dismissed when a list is pushed back up under the finger.
+- Fixed the page staying where it was released when `onWillDismiss` throws synchronously.
+- Thresholds and `progress` are now measured on the page itself instead of on the space around it, which matters for a page smaller than its parent. A page without a height or width limit can be dismissed too.
+- A spring rebound with a `dampingRatio` of 1 or more no longer overshoots after a fast flick back, and a page grabbed while it overshoots no longer jumps.
+- With `DismissiblePageDismissDirection.all`, moving back along an axis that is past its threshold cancels the dismissal, also when the page moved further along the other axis.
+- With nested pages, a list with its own `ScrollController` no longer dismisses the outer page together with the inner one.
+- Fixed a held page going back when the system cancels another finger that doesn't hold it.
 
 ## 3.0.0
 

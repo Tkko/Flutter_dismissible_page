@@ -10,12 +10,22 @@ bool _isBouncing(ScrollMetrics metrics) =>
     metrics.pixels < metrics.minScrollExtent - _kEdgeTolerance ||
     metrics.pixels > metrics.maxScrollExtent + _kEdgeTolerance;
 
+// Whether a drag comes from a scrollbar thumb. A thumb moves the list by a
+// multiple of the finger's movement, so the page cannot follow it. Unlike a
+// finger on the list, it reports neither a time nor a device.
+bool _isScrollbarDrag(DragStartDetails? details) =>
+    details != null && details.sourceTimeStamp == null && details.kind == null;
+
 /// A [ScrollController] that seamlessly bridges a scrollable widget
 /// ([ListView], [CustomScrollView], [GridView], etc.) with a [DismissiblePage].
 ///
 /// Automatically coordinates with [BouncingScrollPhysics] (iOS) and
 /// [ClampingScrollPhysics] (Android) to preserve authentic scroll friction,
 /// velocity, and spring simulations while enabling drag-to-dismiss.
+///
+/// A drag that code starts with [ScrollPosition.drag] moves the page only when
+/// its [DragStartDetails] have a `kind` or a `sourceTimeStamp`. Without both it
+/// counts as a scrollbar thumb, which only scrolls the list.
 class DismissiblePageScrollController extends ScrollController {
   DismissiblePageScrollController({
     super.initialScrollOffset,
@@ -35,11 +45,19 @@ class DismissiblePageScrollController extends ScrollController {
       physics: physics,
       context: context,
       oldPosition: oldPosition,
-      getArbiter: () => _arbiter,
+      owner: this,
       initialPixels: initialScrollOffset,
       keepScrollOffset: keepScrollOffset,
       debugLabel: debugLabel,
     );
+  }
+
+  // Flutter keeps the position of a list whose controller is replaced by
+  // another one of the same type, and only attaches it to the new one.
+  @override
+  void attach(ScrollPosition position) {
+    if (position is _DismissiblePageScrollPosition) position.changeOwner(this);
+    super.attach(position);
   }
 }
 
@@ -47,16 +65,28 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
   _DismissiblePageScrollPosition({
     required super.physics,
     required super.context,
-    required this.getArbiter,
+    required this.owner,
     super.initialPixels,
     super.keepScrollOffset,
     super.oldPosition,
     super.debugLabel,
   });
 
-  final _DismissibleArbiter? Function() getArbiter;
+  /// The controller this position belongs to, also after it was detached.
+  DismissiblePageScrollController owner;
 
-  _DismissibleArbiter? get _arbiter => getArbiter();
+  _DismissibleArbiter? get _arbiter => owner._arbiter;
+
+  /// Hands this position to [controller]. A page that it was dragging, and that
+  /// does not come along, goes back: it would not hear of the drag's end.
+  void changeOwner(DismissiblePageScrollController controller) {
+    final previous = _arbiter;
+    owner = controller;
+    if (!_isDismissDragging || previous == null || previous == _arbiter) return;
+    _isDismissDragging = false;
+    previous.release(this);
+    if (previous.driver == this) previous.cancelDrag();
+  }
 
   bool _isDismissDragging = false;
 
@@ -76,8 +106,9 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
   // edge can land there, so such a drag dismisses by distance, not by speed.
   bool _dragBeganInBounce = false;
 
-  // Whether this drag began inside the page's drag region. Decided per drag,
-  // from where its own finger went down, so other fingers do not matter.
+  // Whether this drag began inside the page's drag region, and not on a
+  // scrollbar. Decided per drag, from where its own finger went down, so other
+  // fingers do not matter.
   bool _dragInRegion = true;
 
   // The pointer of this drag, or null when it is not known.
@@ -150,7 +181,8 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
 
   @override
   Drag drag(DragStartDetails details, VoidCallback dragCancelCallback) {
-    _dragInRegion = _arbiter?.isInDragRegion(details.globalPosition) ?? true;
+    _dragInRegion = !_isScrollbarDrag(details) &&
+        (_arbiter?.isInDragRegion(details.globalPosition) ?? true);
     _dragPointer = _arbiter?.pointerLocator?.call(details.globalPosition);
     _dragBeganAtStart = pixels <= minScrollExtent + _kEdgeTolerance;
     _dragBeganAtEnd = pixels >= maxScrollExtent - _kEdgeTolerance;
@@ -177,6 +209,18 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
       axisDirection,
     );
     final sensitivity = arbiter.dragSensitivity;
+
+    // A page past its origin on a side it cannot be dragged to only goes home.
+    // Moving on that way scrolls the list.
+    if (currentCoord * delta > 0 && arbiter.isOnForbiddenSide(axis)) {
+      if (_isDismissDragging) {
+        _isDismissDragging = false;
+        arbiter.release(this);
+        if (arbiter.driver == this) arbiter.endDrag(canDismiss: false);
+      }
+      _scrollByFinger(delta);
+      return;
+    }
 
     // 1. If page is currently offset away from origin:
     // Any reverse drag must return the page to origin first (Fixes Issue #36)
@@ -208,7 +252,7 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
           _isDismissDragging = false;
           _lastMoveWasForPage = false;
           _stopSettling();
-          arbiter.endDrag();
+          arbiter.endDrag(canDismiss: false);
           if (leftover != 0.0) {
             applyUserOffset(leftover);
           }
@@ -292,9 +336,12 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
         if (!arbiter.handOver()) arbiter.cancelDrag();
       } else {
         // The velocity is the finger's; the arbiter works in page pixels.
+        final pageVelocity = _physicalScrollDelta(-velocity, axisDirection) *
+            arbiter.dragSensitivity;
         arbiter.endDrag(
-          velocity: _physicalScrollDelta(-velocity, axisDirection) *
-              arbiter.dragSensitivity,
+          velocity: axis == Axis.vertical
+              ? Offset(0, pageVelocity)
+              : Offset(pageVelocity, 0),
           canFling: !_dragBeganInBounce,
         );
       }
