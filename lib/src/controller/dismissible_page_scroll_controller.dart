@@ -66,9 +66,13 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
   // from where its own finger went down, so other fingers do not matter.
   bool _dragInRegion = true;
 
+  // The pointer of this drag, or null when it is not known.
+  int? _dragPointer;
+
   @override
   Drag drag(DragStartDetails details, VoidCallback dragCancelCallback) {
     _dragInRegion = _arbiter?.isInDragRegion(details.globalPosition) ?? true;
+    _dragPointer = _arbiter?.pointerLocator?.call(details.globalPosition);
     _dragBeganAtStart =
         !outOfRange && pixels <= minScrollExtent + _kEdgeTolerance;
     _dragBeganAtEnd =
@@ -96,13 +100,14 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
     // 1. If page is currently offset away from origin:
     // Any reverse drag must return the page to origin first (Fixes Issue #36)
     if (currentCoord != 0) {
+      // Another finger holds the page, which moves only with that one.
+      if (!arbiter.claim(this, _dragPointer)) return;
       // Touching a displaced page (also one still rebounding) takes it over
       // before anything else, which stops the rebound animation. A page that
       // is leaving, or held by a pending confirmation, does not move.
       _isDismissDragging = true;
       arbiter.startDrag();
       if (!arbiter.isDragging) return;
-      arbiter.driver = this;
       final isReversing =
           (currentCoord > 0 && delta < 0) || (currentCoord < 0 && delta > 0);
       if (isReversing) {
@@ -146,14 +151,14 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
       final physicalDelta = _physicalScrollDelta(beyondEdge, axisDirection);
       final offsetDelta =
           isVertical ? Offset(0, physicalDelta) : Offset(physicalDelta, 0);
-      if (arbiter.isDeltaAllowed(offsetDelta)) {
+      if (arbiter.isDeltaAllowed(offsetDelta) &&
+          arbiter.claim(this, _dragPointer)) {
         if (toEdge != 0) {
           super.applyUserOffset(toEdge);
         }
         _isDismissDragging = true;
         arbiter
           ..startDrag()
-          ..driver = this
           ..applyDelta(offsetDelta);
         return;
       }
@@ -202,7 +207,8 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
   void dispose() {
     if (_isDismissDragging) {
       _isDismissDragging = false;
-      _arbiter?.cancelDrag();
+      final arbiter = _arbiter;
+      if (arbiter?.driver == this) arbiter?.cancelDrag();
     }
     super.dispose();
   }

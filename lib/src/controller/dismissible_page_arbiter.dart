@@ -84,9 +84,33 @@ class _DismissibleArbiter extends ChangeNotifier {
   bool get isDragging => _isDragging;
 
   /// What moves the page in the current drag: the page's own pan, or one
-  /// scrollable. Only the driver's release ends the drag, so another
-  /// scrollable that moves meanwhile does not let go of the page.
-  Object? driver;
+  /// scrollable. It keeps the page until it lets go, so nothing else that moves
+  /// or is released meanwhile affects the page.
+  Object? get driver => _driver;
+  Object? _driver;
+
+  /// The pointer behind [driver], or null when it is not known.
+  int? get driverPointer => _driverPointer;
+  int? _driverPointer;
+
+  /// Finds the pointer of a drag reported at a global position. Set by the
+  /// widget that tracks the pointers.
+  int? Function(Offset globalPosition)? pointerLocator;
+
+  /// Whether something other than [source] holds the page.
+  bool isHeldByOther(Object source) =>
+      _isDragging && _driver != null && _driver != source;
+
+  /// Makes [source], moved by [pointer], the [driver]. Returns false when
+  /// something else already holds the page.
+  bool claim(Object source, int? pointer) {
+    if (isHeldByOther(source)) return false;
+    if (!_isDragging || _driver == null) {
+      _driver = source;
+      _driverPointer = pointer;
+    }
+    return true;
+  }
 
   /// Whether the page is leaving the screen.
   bool get isDismissing => _isExiting;
@@ -484,7 +508,12 @@ class _DismissibleArbiter extends ChangeNotifier {
   /// Lets a new touch take hold of a page that has left the screen but was not
   /// removed. A finger that was already down when the page left cannot: its
   /// release would dismiss the page a second time.
-  void handlePointerDown() {
+  ///
+  /// With [isFirst], no other pointer is down, so a drag that is still open lost
+  /// its driver, such as a list that was removed. It is cancelled, so the page
+  /// goes back and the new touch can take over.
+  void handlePointerDown({required bool isFirst}) {
+    if (isFirst) cancelDrag();
     if (_isExiting && !isAnimating) _isExiting = false;
   }
 

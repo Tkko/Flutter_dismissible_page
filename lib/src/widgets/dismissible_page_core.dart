@@ -122,7 +122,9 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
   void initState() {
     super.initState();
     _initArbiter();
-    _arbiter.dragRegionTest = _beganInDragRegion;
+    _arbiter
+      ..dragRegionTest = _beganInDragRegion
+      ..pointerLocator = _pointerAt;
     _attachController();
   }
 
@@ -221,10 +223,13 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
   // The pointers that are down on the page.
   final Map<int, _PagePointer> _pointers = {};
 
-  void _handlePointerDown(PointerDownEvent event) {
+  void _addPointer(PointerEvent event) {
+    final isFirst = _pointers.isEmpty;
     _pointers[event.pointer] = _PagePointer(event.position);
-    if (mounted) _arbiter.handlePointerDown();
+    if (mounted) _arbiter.handlePointerDown(isFirst: isFirst);
   }
+
+  void _handlePointerDown(PointerDownEvent event) => _addPointer(event);
 
   void _handlePointerMove(PointerMoveEvent event) {
     _pointers[event.pointer]?.last = event.position;
@@ -238,15 +243,17 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
   // makes the Navigator cancel the pointers. Recognizers report that as the end
   // of a drag, like a release, which would dismiss a page past its threshold.
   // This runs before them, so they find no drag to end.
+  //
+  // Another finger that is still down may hold the page, which then stays. When
+  // the finger that took hold of it is gone, any other could have taken over.
   void _handlePointerCancel(PointerCancelEvent event) {
     _pointers.remove(event.pointer);
-    if (mounted) _arbiter.cancelDrag();
+    if (!mounted || _pointers.containsKey(_arbiter.driverPointer)) return;
+    _arbiter.cancelDrag();
   }
 
-  void _handlePanZoomStart(PointerPanZoomStartEvent event) {
-    _pointers[event.pointer] = _PagePointer(event.position);
-    if (mounted) _arbiter.handlePointerDown();
-  }
+  void _handlePanZoomStart(PointerPanZoomStartEvent event) =>
+      _addPointer(event);
 
   void _handlePanZoomUpdate(PointerPanZoomUpdateEvent event) {
     _pointers[event.pointer]?.last = event.position + event.pan;
@@ -310,9 +317,8 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
   }
 
   void _handlePanUpdate(DragUpdateDetails details) {
-    _arbiter
-      ..driver = this
-      ..applyDelta(details.delta);
+    if (!_arbiter.claim(this, _pointerAt(details.globalPosition))) return;
+    _arbiter.applyDelta(details.delta);
   }
 
   // Pointer velocities are finger speeds, while the page moves at
@@ -332,7 +338,10 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
     return fromFinger ? velocity * widget.transform.dragSensitivity : velocity;
   }
 
+  // The pan also wins a finger that only rests on the page while a list drags
+  // it. Lifting that finger does not let go of the page.
   void _handlePanEnd(DragEndDetails details) {
+    if (_arbiter.driver != this) return;
     _arbiter.endDrag(velocity: _axisVelocity(details.velocity.pixelsPerSecond));
   }
 
@@ -343,13 +352,17 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
     PointerDeviceKind.touch,
   );
 
-  void _applyScrollDelta(Object source, Offset delta, Duration? timeStamp) {
+  void _applyScrollDelta(
+    Object source,
+    int? pointer,
+    Offset delta,
+    Duration? timeStamp,
+  ) {
+    if (!_arbiter.claim(source, pointer)) return;
     if (!_arbiter.isDragging) {
       _releaseTracker = VelocityTracker.withKind(PointerDeviceKind.touch);
     }
-    _arbiter
-      ..driver = source
-      ..applyDelta(delta);
+    _arbiter.applyDelta(delta);
     if (timeStamp != null) {
       _releaseTracker.addPosition(timeStamp, _arbiter.offset);
     }
@@ -430,6 +443,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
       if (_arbiter.isDeltaAllowed(delta)) {
         _applyScrollDelta(
           source,
+          gesture.pointer,
           delta,
           notification.dragDetails?.sourceTimeStamp,
         );
@@ -460,7 +474,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
         return false;
       }
 
-      if (!gesture.inRegion) return false;
+      if (!gesture.inRegion || _arbiter.isHeldByOther(source)) return false;
 
       final isVertical = notification.metrics.axis == Axis.vertical;
       final currentCoord = isVertical ? _arbiter.offset.dy : _arbiter.offset.dx;
@@ -479,7 +493,12 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
         }
         final delta =
             isVertical ? Offset(0, physicalDelta) : Offset(physicalDelta, 0);
-        _applyScrollDelta(source, delta, dragDetails.sourceTimeStamp);
+        _applyScrollDelta(
+          source,
+          gesture.pointer,
+          delta,
+          dragDetails.sourceTimeStamp,
+        );
         return false;
       }
 
@@ -494,6 +513,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
         if (_arbiter.isDeltaAllowed(dragDetails.delta)) {
           _applyScrollDelta(
             source,
+            gesture.pointer,
             dragDetails.delta,
             dragDetails.sourceTimeStamp,
           );
