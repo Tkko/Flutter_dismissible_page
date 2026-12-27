@@ -69,6 +69,24 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
   // The pointer of this drag, or null when it is not known.
   int? _dragPointer;
 
+  // Flutter replaces the position of a list, for example when its physics
+  // change, and moves a drag in progress to the new one.
+  @override
+  void absorb(ScrollPosition other) {
+    super.absorb(other);
+    if (other is! _DismissiblePageScrollPosition ||
+        other._arbiter != _arbiter) {
+      return;
+    }
+    _dragBeganAtStart = other._dragBeganAtStart;
+    _dragBeganAtEnd = other._dragBeganAtEnd;
+    _dragInRegion = other._dragInRegion;
+    _dragPointer = other._dragPointer;
+    _isDismissDragging = other._isDismissDragging;
+    other._isDismissDragging = false;
+    _arbiter?.replaceSource(other, this);
+  }
+
   @override
   Drag drag(DragStartDetails details, VoidCallback dragCancelCallback) {
     _dragInRegion = _arbiter?.isInDragRegion(details.globalPosition) ?? true;
@@ -192,11 +210,18 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
         arbiter != null &&
         arbiter.isDragging &&
         arbiter.driver == this) {
-      // The velocity is the finger's; the arbiter works in page pixels.
-      arbiter.endDrag(
-        velocity: _physicalScrollDelta(-velocity, axisDirection) *
-            arbiter.dragSensitivity,
-      );
+      final pointer = _dragPointer;
+      if (pointer != null && (arbiter.isPointerDown?.call(pointer) ?? false)) {
+        // The finger is still down: the list stopped being scrollable, for
+        // example because it got shorter, and dropped the drag.
+        if (!arbiter.handOver()) arbiter.cancelDrag();
+      } else {
+        // The velocity is the finger's; the arbiter works in page pixels.
+        arbiter.endDrag(
+          velocity: _physicalScrollDelta(-velocity, axisDirection) *
+              arbiter.dragSensitivity,
+        );
+      }
       beginActivity(IdleScrollActivity(this));
       return;
     }

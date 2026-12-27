@@ -123,6 +123,13 @@ class _DismissibleArbiter extends ChangeNotifier {
     return true;
   }
 
+  /// Puts [source] in the place of [old], which it replaces during a drag.
+  void replaceSource(Object old, Object source) {
+    if (_driver == old) _driver = source;
+    final pointer = _waiting.remove(old);
+    if (pointer != null) _waiting[source] = pointer;
+  }
+
   /// Takes [source] out of the line for the page.
   void release(Object source) => _waiting.remove(source);
 
@@ -532,7 +539,16 @@ class _DismissibleArbiter extends ChangeNotifier {
     _isDragging = false;
     _lockedAxis = null;
     if (isOffsetNonZero) animateToZero();
-    _fireDragCancel();
+    // A list that changes or goes away cancels the drag while widgets are being
+    // built or laid out, when a callback must not call setState.
+    final scheduler = SchedulerBinding.instance;
+    if (scheduler.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      scheduler.addPostFrameCallback((_) {
+        if (!_isDisposed) _fireDragCancel();
+      });
+    } else {
+      _fireDragCancel();
+    }
   }
 
   /// Lets a new touch take hold of a page that has left the screen but was not

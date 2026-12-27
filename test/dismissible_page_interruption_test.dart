@@ -77,6 +77,36 @@ Future<_Log> _pump(
   return log;
 }
 
+/// A page over a list that can become too short to scroll.
+class _ShrinkingPage extends StatefulWidget {
+  const _ShrinkingPage({required this.onDragCancel});
+
+  final VoidCallback onDragCancel;
+
+  @override
+  State<_ShrinkingPage> createState() => _ShrinkingPageState();
+}
+
+class _ShrinkingPageState extends State<_ShrinkingPage> {
+  int _count = 50;
+
+  void shrink() => setState(() => _count = 2);
+
+  @override
+  Widget build(BuildContext context) => DismissiblePage.builder(
+        direction: DismissiblePageDismissDirection.down,
+        onDragCancel: widget.onDragCancel,
+        onDismissed: () {},
+        builder: (_, controller) => ListView.builder(
+          controller: controller,
+          physics: const ClampingScrollPhysics(),
+          itemExtent: 100,
+          itemCount: _count,
+          itemBuilder: (_, index) => Text('Item $index'),
+        ),
+      );
+}
+
 void main() {
   group('another scrollable does not release a held page:', () {
     for (final wait in [64, 200, 300]) {
@@ -721,6 +751,157 @@ void main() {
         variant: _platforms,
       );
     }
+  });
+
+  group('a list that changes while it drags the page:', () {
+    // Pulls the page past its threshold, then changes the content.
+    Future<(TestGesture, _Log, double)> pullAndChange(
+      WidgetTester tester,
+      Widget Function(ScrollController controller, bool changed) content, {
+      required bool own,
+    }) async {
+      final external = ScrollController();
+      addTearDown(external.dispose);
+      final changed = ValueNotifier(false);
+      addTearDown(changed.dispose);
+      final log = await _pump(
+        tester,
+        (controller) => ValueListenableBuilder(
+          valueListenable: changed,
+          builder: (_, value, __) =>
+              content(own ? controller : external, value),
+        ),
+      );
+      final pull = await tester.startGesture(const Offset(400, 100));
+      await _move(tester, pull, const Offset(0, 10), 30);
+      final held = log.offset.dy;
+      expect(held, greaterThan(108));
+      changed.value = true;
+      await tester.pumpAndSettle();
+      return (pull, log, held);
+    }
+
+    for (final own in [true, false]) {
+      testWidgets('too short to scroll, page controller: $own', (tester) async {
+        final (pull, log, _) = await pullAndChange(
+          tester,
+          own: own,
+          (controller, changed) => ListView.builder(
+            controller: controller,
+            primary: false,
+            physics: const ClampingScrollPhysics(),
+            itemExtent: 100,
+            itemCount: changed ? 2 : 50,
+            itemBuilder: (_, index) => Text('Item $index'),
+          ),
+        );
+        expect(log.offset, Offset.zero);
+        await pull.up();
+        await tester.pumpAndSettle();
+        expect(log.events, ['start', 'cancel']);
+      });
+
+      testWidgets('other physics, page controller: $own', (tester) async {
+        final (pull, log, held) = await pullAndChange(
+          tester,
+          own: own,
+          (controller, changed) => _list(
+            controller,
+            physics: changed
+                ? const BouncingScrollPhysics()
+                : const ClampingScrollPhysics(),
+          ),
+        );
+        expect(log.offset.dy, held);
+        await _move(
+          tester,
+          pull,
+          const Offset(0, 5),
+          5,
+          from: const Duration(seconds: 1),
+        );
+        expect(log.offset.dy, greaterThan(held));
+        await pull.up();
+        await tester.pumpAndSettle();
+        expect(log.events, ['start', 'end', 'dismissed']);
+      });
+
+      testWidgets('removed, page controller: $own', (tester) async {
+        final (pull, log, _) = await pullAndChange(
+          tester,
+          own: own,
+          (controller, changed) => changed
+              ? const SizedBox.expand()
+              : _list(controller, physics: const ClampingScrollPhysics()),
+        );
+        await pull.up();
+        await tester.pumpAndSettle();
+        expect(log.offset, Offset.zero);
+        expect(log.events, ['start', 'cancel']);
+      });
+    }
+
+    testWidgets('and onDragCancel may call setState', (tester) async {
+      var cancelled = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (_, setState) => Column(
+              children: [
+                Text('Cancelled: $cancelled'),
+                Expanded(
+                  child: _ShrinkingPage(
+                    onDragCancel: () => setState(() => cancelled = true),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      final pull = await tester.startGesture(const Offset(400, 200));
+      await _move(tester, pull, const Offset(0, 10), 30);
+      tester.state<_ShrinkingPageState>(find.byType(_ShrinkingPage)).shrink();
+      await tester.pumpAndSettle();
+      expect(find.text('Cancelled: true'), findsOneWidget);
+      await pull.up();
+      await tester.pumpAndSettle();
+    });
+  });
+
+  testWidgets('a custom background without a color keeps the page',
+      (tester) async {
+    final events = <String>[];
+    var offset = Offset.zero;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DismissiblePage.builder(
+          direction: DismissiblePageDismissDirection.down,
+          background: DismissiblePageBackground.custom(
+            (progress) => progress < 0.5 ? const Color(0xff000000) : null,
+          ),
+          onDragStart: () => events.add('start'),
+          onDragCancel: () => events.add('cancel'),
+          onDragUpdate: (details) => offset = details.offset,
+          onDismissed: () => events.add('dismissed'),
+          builder: (_, controller) =>
+              _list(controller, physics: const ClampingScrollPhysics()),
+        ),
+      ),
+    );
+    final pull = await tester.startGesture(const Offset(400, 100));
+    // Stop on the first frame without a color, at half of 0.4 of the page.
+    while (offset.dy < 120) {
+      await pull.moveBy(const Offset(0, 10));
+      await tester.pump(_frame);
+    }
+    final held = offset;
+    await tester.pumpAndSettle();
+    expect(offset, held);
+    expect(events, ['start']);
+    await pull.up();
+    await tester.pumpAndSettle();
+    expect(events, ['start', 'dismissed']);
   });
 
   testWidgets('a touch right after a release does not undo the dismissal',
