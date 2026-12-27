@@ -578,6 +578,11 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
     }
 
     final hasRadius = !widget.borderRadius.isNone;
+    // A background that fades out stays in the tree. Taking it out would remount
+    // the content, and a list in it would lose the drag that pulls the page.
+    final backgroundShows = [0.0, 1.0].any(
+      (progress) => (widget.background.resolveColor(progress)?.a ?? 0) > 0,
+    );
     final hasBackground = !widget.background.isNone;
 
     return LayoutBuilder(
@@ -642,7 +647,8 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
                     if (hasBackground) {
                       final bgColor =
                           widget.background.resolveColor(details.progress);
-                      if (bgColor != null && bgColor.a > 0) {
+                      if (bgColor != null &&
+                          (backgroundShows || bgColor.a > 0)) {
                         body = ColoredBox(
                           color: bgColor,
                           child: body,

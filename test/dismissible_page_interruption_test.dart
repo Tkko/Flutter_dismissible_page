@@ -460,6 +460,39 @@ void main() {
     variant: _platforms,
   );
 
+  for (final own in [true, false]) {
+    testWidgets(
+      'a list keeps the page after the background has faded out, '
+      'page controller: $own',
+      (tester) async {
+        final external = ScrollController();
+        addTearDown(external.dispose);
+        final log = await _pump(
+          tester,
+          (controller) => _list(
+            own ? controller : external,
+            physics: const ClampingScrollPhysics(),
+          ),
+        );
+        final pull = await tester.startGesture(const Offset(400, 100));
+        // The background is gone from 0.4 of a page 600 pixels high.
+        while (log.offset.dy <= 240) {
+          await pull.moveBy(const Offset(0, 10));
+          await tester.pump(_frame);
+        }
+        final held = log.offset;
+        await tester.pumpAndSettle();
+        expect(log.offset, held);
+        expect(log.events, ['start']);
+
+        await pull.up();
+        await tester.pumpAndSettle();
+        expect(log.events, ['start', 'end', 'dismissed']);
+      },
+      variant: _platforms,
+    );
+  }
+
   group('a second finger outside the list does not affect a held page:', () {
     const headerKey = Key('header');
 
