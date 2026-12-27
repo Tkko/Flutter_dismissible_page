@@ -28,7 +28,7 @@ sealed class DismissiblePageRebound {
 }
 
 /// A [DismissiblePageRebound] that eases back along a [curve].
-class DismissiblePageCurveRebound extends DismissiblePageRebound {
+final class DismissiblePageCurveRebound extends DismissiblePageRebound {
   /// Creates a time-based rebound.
   const DismissiblePageCurveRebound({
     this.curve = Curves.easeOutCubic,
@@ -53,7 +53,7 @@ class DismissiblePageCurveRebound extends DismissiblePageRebound {
 }
 
 /// A [DismissiblePageRebound] driven by a spring simulation.
-class DismissiblePageSpringRebound extends DismissiblePageRebound {
+final class DismissiblePageSpringRebound extends DismissiblePageRebound {
   /// Creates a spring rebound.
   const DismissiblePageSpringRebound({
     this.stiffness = 900,
@@ -112,7 +112,7 @@ sealed class DismissiblePageExit {
 }
 
 /// A [DismissiblePageExit] that carries the release velocity.
-class DismissiblePageMomentumExit extends DismissiblePageExit {
+final class DismissiblePageMomentumExit extends DismissiblePageExit {
   /// Creates a momentum exit.
   const DismissiblePageMomentumExit();
 
@@ -125,7 +125,7 @@ class DismissiblePageMomentumExit extends DismissiblePageExit {
 }
 
 /// A [DismissiblePageExit] along a fixed curve and duration.
-class DismissiblePageCurveExit extends DismissiblePageExit {
+final class DismissiblePageCurveExit extends DismissiblePageExit {
   /// Creates an exit along [curve] over [duration].
   const DismissiblePageCurveExit(
     this.curve, {
@@ -154,7 +154,7 @@ class DismissiblePageCurveExit extends DismissiblePageExit {
 /// What counts as a dismissal (thresholds, fling speeds) is configured by
 /// [DismissiblePageGesture].
 @immutable
-class DismissiblePageMotion {
+final class DismissiblePageMotion {
   ///
   const DismissiblePageMotion({
     this.rebound = const DismissiblePageRebound.spring(),

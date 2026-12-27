@@ -249,8 +249,16 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
     _pointers[event.pointer]?.last = event.position;
   }
 
-  void _handlePointerUp(PointerUpEvent event) {
+  void _handlePointerUp(PointerUpEvent event) => _removePointer(event);
+
+  void _removePointer(PointerEvent event) {
     _pointers.remove(event.pointer);
+    if (!mounted || _pointers.containsKey(_arbiter.driverPointer)) return;
+    // A list that was removed during the drag does not report its end.
+    final driver = _arbiter.driver;
+    if (driver is BuildContext && !driver.mounted && !_arbiter.handOver()) {
+      _arbiter.cancelDrag();
+    }
   }
 
   // The system took the pointer away, or a route was pushed or popped, which
@@ -273,9 +281,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
     _pointers[event.pointer]?.last = event.position + event.pan;
   }
 
-  void _handlePanZoomEnd(PointerPanZoomEndEvent event) {
-    _pointers.remove(event.pointer);
-  }
+  void _handlePanZoomEnd(PointerPanZoomEndEvent event) => _removePointer(event);
 
   // The pointer of a drag that a scrollable reports at [globalPosition]. Drag
   // details do not name their pointer, so it is the one closest to there.
@@ -611,11 +617,6 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
     }
 
     final hasRadius = !widget.borderRadius.isNone;
-    // A background that fades out stays in the tree. Taking it out would remount
-    // the content, and a list in it would lose the drag that pulls the page.
-    final backgroundShows = [0.0, 1.0].any(
-      (progress) => (widget.background.resolveColor(progress)?.a ?? 0) > 0,
-    );
     final hasBackground = !widget.background.isNone;
 
     return LayoutBuilder(
@@ -678,15 +679,15 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
                     }
 
                     if (hasBackground) {
-                      final bgColor =
-                          widget.background.resolveColor(details.progress);
-                      if (bgColor != null &&
-                          (backgroundShows || bgColor.a > 0)) {
-                        body = _PageBackground(
-                          color: bgColor,
-                          child: body,
-                        );
-                      }
+                      // Stays in the tree without a color as well. Taking it
+                      // out would remount the content, and a list in it would
+                      // lose the drag that pulls the page.
+                      body = _PageBackground(
+                        color:
+                            widget.background.resolveColor(details.progress) ??
+                                _kTransparent,
+                        child: body,
+                      );
                     }
 
                     return body;

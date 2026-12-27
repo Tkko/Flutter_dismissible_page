@@ -2,7 +2,7 @@ part of '../dismissible_page.dart';
 
 /// Configures the corner radius applied to the content of a [DismissiblePage] during dragging.
 @immutable
-class DismissiblePageRadius {
+final class DismissiblePageRadius {
   /// Transitions corner radius smoothly from [from] to [to] as the user drags.
   const DismissiblePageRadius.transition({
     this.from = 7.0,

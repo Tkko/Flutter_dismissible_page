@@ -2,7 +2,7 @@ part of '../dismissible_page.dart';
 
 /// Where on the page a drag may start.
 @immutable
-class DismissiblePageDragRegion {
+final class DismissiblePageDragRegion {
   /// A drag may start anywhere on the page.
   const DismissiblePageDragRegion.anywhere()
       : _side = null,
@@ -68,7 +68,7 @@ class DismissiblePageDragRegion {
 /// How the released page then moves is configured by
 /// [DismissiblePageMotion].
 @immutable
-class DismissiblePageGesture {
+final class DismissiblePageGesture {
   ///
   const DismissiblePageGesture({
     this.dismissThresholds = const <DismissiblePageSide, double>{},

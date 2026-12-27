@@ -8,7 +8,7 @@ double _easedProgress(Curve curve, double progress) =>
 
 /// Configures the background scrim rendered behind a [DismissiblePage].
 @immutable
-class DismissiblePageBackground {
+final class DismissiblePageBackground {
   /// Transitions smoothly from [from] to [to] as the user drags.
   const DismissiblePageBackground.transition({
     required Color from,
