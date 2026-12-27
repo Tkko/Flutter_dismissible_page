@@ -597,16 +597,89 @@ void main() {
           await _move(tester, first, const Offset(0, 10), 30);
           final held = log.offset;
 
+          // The pan that holds the page also takes this finger, so both move it.
           final second =
               await tester.startGesture(const Offset(400, 450), pointer: 9);
-          await _move(tester, second, const Offset(0, 5), 20);
-          await _move(tester, second, const Offset(0, -10), 10);
+          await _move(tester, second, const Offset(0, 5), 10);
           await second.up();
+          await tester.pumpAndSettle();
+          expect(log.events, ['start']);
+          expect(log.offset.dy, greaterThan(held.dy));
+
+          await first.up();
+          await tester.pumpAndSettle();
+          expect(log.events, ['start', 'end', 'dismissed']);
+        },
+        variant: _platforms,
+      );
+
+      for (final cancelled in [true, false]) {
+        testWidgets(
+          'until the first one is ${cancelled ? 'cancelled' : 'lifted'}, '
+          'then it takes over, page controller: $own',
+          (tester) async {
+            final log = await pumpHeader(tester, own: own);
+            final first = await tester.startGesture(const Offset(400, 200));
+            await _move(tester, first, const Offset(0, 10), 55);
+            final held = log.offset;
+            expect(held.dy, greaterThan(108));
+
+            final second = await tester.startGesture(
+              tester.getCenter(find.byKey(headerKey)),
+            );
+            final time = await _move(tester, second, const Offset(0, 5), 10);
+            expect(log.offset, held);
+            await (cancelled ? first.cancel() : first.up());
+            await tester.pumpAndSettle();
+            expect(log.events, ['start']);
+            expect(log.offset, held);
+
+            await _move(tester, second, const Offset(0, 5), 5, from: time);
+            expect(log.offset.dy, greaterThan(held.dy));
+            await second.up();
+            await tester.pumpAndSettle();
+            expect(log.events, ['start', 'end', 'dismissed']);
+          },
+          variant: _platforms,
+        );
+      }
+
+      testWidgets(
+        'and two lists hand it over, page controller: $own',
+        (tester) async {
+          final externals = [ScrollController(), ScrollController()];
+          for (final external in externals) {
+            addTearDown(external.dispose);
+          }
+          final log = await _pump(
+            tester,
+            (controller) => Row(
+              children: [
+                for (final external in externals)
+                  Expanded(
+                    child: _list(
+                      own ? controller : external,
+                      physics: const ClampingScrollPhysics(),
+                    ),
+                  ),
+              ],
+            ),
+          );
+          final first = await tester.startGesture(const Offset(200, 100));
+          await _move(tester, first, const Offset(0, 10), 30);
+          final held = log.offset;
+          expect(held.dy, greaterThan(108));
+
+          final second = await tester.startGesture(const Offset(600, 400));
+          final time = await _move(tester, second, const Offset(0, 5), 10);
+          await first.up();
           await tester.pumpAndSettle();
           expect(log.events, ['start']);
           expect(log.offset, held);
 
-          await first.up();
+          await _move(tester, second, const Offset(0, 5), 5, from: time);
+          expect(log.offset.dy, greaterThan(held.dy));
+          await second.up();
           await tester.pumpAndSettle();
           expect(log.events, ['start', 'end', 'dismissed']);
         },
@@ -648,6 +721,67 @@ void main() {
         variant: _platforms,
       );
     }
+  });
+
+  testWidgets('a touch right after a release does not undo the dismissal',
+      (tester) async {
+    final external = ScrollController();
+    addTearDown(external.dispose);
+    final log = await _pump(
+      tester,
+      (_) => Column(
+        children: [
+          const SizedBox(height: 100, child: Center(child: Text('Header'))),
+          Expanded(
+            child: _list(external, physics: const BouncingScrollPhysics()),
+          ),
+        ],
+      ),
+    );
+    final pull = await tester.startGesture(const Offset(400, 200));
+    await _move(tester, pull, const Offset(0, 10), 55);
+    expect(log.offset.dy, greaterThan(108));
+    await pull.up();
+    // No frame in between, so the list has not reported the release yet.
+    expect(log.events, ['start']);
+    final again =
+        await tester.startGesture(tester.getCenter(find.text('Header')));
+    await tester.pump(_frame);
+    expect(log.events, ['start', 'end', 'dismissed']);
+    await again.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a background that has faded out lets touches through',
+      (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => taps++,
+              ),
+            ),
+            DismissiblePage(
+              direction: DismissiblePageDismissDirection.down,
+              hitTestBehavior: HitTestBehavior.deferToChild,
+              onDismissed: () {},
+              child: const Center(child: Text('Photo')),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.tapAt(const Offset(50, 50));
+    expect(taps, 0);
+
+    DismissiblePage.dismiss(tester.element(find.text('Photo')));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(50, 50));
+    expect(taps, 1);
   });
 
   testWidgets('threshold haptics are light', (tester) async {

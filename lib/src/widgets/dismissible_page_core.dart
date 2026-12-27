@@ -124,7 +124,8 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
     _initArbiter();
     _arbiter
       ..dragRegionTest = _beganInDragRegion
-      ..pointerLocator = _pointerAt;
+      ..pointerLocator = _pointerAt
+      ..isPointerDown = _pointers.containsKey;
     _attachController();
   }
 
@@ -224,9 +225,22 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
   final Map<int, _PagePointer> _pointers = {};
 
   void _addPointer(PointerEvent event) {
-    final isFirst = _pointers.isEmpty;
+    if (mounted && _pointers.isEmpty) _settleOpenDrag();
     _pointers[event.pointer] = _PagePointer(event.position);
-    if (mounted) _arbiter.handlePointerDown(isFirst: isFirst);
+    if (mounted) _arbiter.handlePointerDown();
+  }
+
+  // With no finger down, a drag can still be open for two reasons. The finger
+  // left a bouncing list, which reports that with the first frame of its spring:
+  // the drag ends as it would then. Or its list was removed, and nothing will
+  // report the end: the page goes back.
+  void _settleOpenDrag() {
+    final driver = _arbiter.driver;
+    if (driver is BuildContext && driver.mounted) {
+      _endScrollDrag();
+    } else {
+      _arbiter.cancelDrag();
+    }
   }
 
   void _handlePointerDown(PointerDownEvent event) => _addPointer(event);
@@ -244,12 +258,12 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
   // of a drag, like a release, which would dismiss a page past its threshold.
   // This runs before them, so they find no drag to end.
   //
-  // Another finger that is still down may hold the page, which then stays. When
-  // the finger that took hold of it is gone, any other could have taken over.
+  // Another finger that is still down may hold the page, or take it over, and
+  // then the page stays.
   void _handlePointerCancel(PointerCancelEvent event) {
     _pointers.remove(event.pointer);
     if (!mounted || _pointers.containsKey(_arbiter.driverPointer)) return;
-    _arbiter.cancelDrag();
+    if (!_arbiter.handOver()) _arbiter.cancelDrag();
   }
 
   void _handlePanZoomStart(PointerPanZoomStartEvent event) =>
@@ -341,6 +355,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
   // The pan also wins a finger that only rests on the page while a list drags
   // it. Lifting that finger does not let go of the page.
   void _handlePanEnd(DragEndDetails details) {
+    _arbiter.release(this);
     if (_arbiter.driver != this) return;
     _arbiter.endDrag(velocity: _axisVelocity(details.velocity.pixelsPerSecond));
   }
@@ -352,6 +367,20 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
     PointerDeviceKind.touch,
   );
 
+  // The scrollable whose deltas [_releaseTracker] holds.
+  Object? _trackedSource;
+
+  void _endScrollDrag() {
+    _arbiter.endDrag(
+      velocity: _trackedSource == _arbiter.driver
+          ? _axisVelocity(
+              _releaseTracker.getVelocity().pixelsPerSecond,
+              fromFinger: false,
+            )
+          : 0,
+    );
+  }
+
   void _applyScrollDelta(
     Object source,
     int? pointer,
@@ -359,8 +388,9 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
     Duration? timeStamp,
   ) {
     if (!_arbiter.claim(source, pointer)) return;
-    if (!_arbiter.isDragging) {
+    if (!_arbiter.isDragging || _trackedSource != source) {
       _releaseTracker = VelocityTracker.withKind(PointerDeviceKind.touch);
+      _trackedSource = source;
     }
     _arbiter.applyDelta(delta);
     if (timeStamp != null) {
@@ -457,6 +487,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
         // Movement without a finger is the list's own spring or fling: the
         // finger has lifted. Settle the page now rather than letting the
         // spring drag it back to the origin.
+        _arbiter.release(source);
         if (_arbiter.isDragging && _arbiter.driver == source) {
           if (_pointers.containsKey(gesture.pointer)) {
             // The finger is still down, so code scrolls the list, which no
@@ -464,20 +495,21 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
             _arbiter.cancelDrag();
             return false;
           }
-          _arbiter.endDrag(
-            velocity: _axisVelocity(
-              _releaseTracker.getVelocity().pixelsPerSecond,
-              fromFinger: false,
-            ),
-          );
+          _endScrollDrag();
         }
         return false;
       }
 
-      if (!gesture.inRegion || _arbiter.isHeldByOther(source)) return false;
+      if (!gesture.inRegion) return false;
 
       final isVertical = notification.metrics.axis == Axis.vertical;
       final currentCoord = isVertical ? _arbiter.offset.dy : _arbiter.offset.dx;
+      if (_arbiter.isHeldByOther(source)) {
+        // The list scrolls on its own, and takes the page over when the finger
+        // that holds it lifts.
+        if (currentCoord != 0) _arbiter.claim(source, gesture.pointer);
+        return false;
+      }
 
       // If page is currently offset, consume reverse scroll back towards origin
       if (currentCoord != 0) {
@@ -523,6 +555,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
     }
 
     if (notification is ScrollEndNotification) {
+      _arbiter.release(source);
       if (_arbiter.isDragging && _arbiter.driver == source) {
         // Fling velocity comes from the drag that ended the scroll, if any.
         final endVelocity = notification.dragDetails?.velocity.pixelsPerSecond;
@@ -649,7 +682,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
                           widget.background.resolveColor(details.progress);
                       if (bgColor != null &&
                           (backgroundShows || bgColor.a > 0)) {
-                        body = ColoredBox(
+                        body = _PageBackground(
                           color: bgColor,
                           child: body,
                         );
@@ -677,6 +710,47 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
         );
       },
     );
+  }
+}
+
+/// A [ColoredBox] that lets touches through once its color is transparent.
+class _PageBackground extends SingleChildRenderObjectWidget {
+  const _PageBackground({required this.color, super.child});
+
+  final Color color;
+
+  @override
+  _RenderPageBackground createRenderObject(BuildContext context) =>
+      _RenderPageBackground(color);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderPageBackground renderObject,
+  ) {
+    renderObject.color = color;
+  }
+}
+
+class _RenderPageBackground extends RenderProxyBox {
+  _RenderPageBackground(this._color);
+
+  Color _color;
+  set color(Color value) {
+    if (value == _color) return;
+    _color = value;
+    markNeedsPaint();
+  }
+
+  @override
+  bool hitTestSelf(Offset position) => _color.a > 0;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (_color.a > 0 && !size.isEmpty) {
+      context.canvas.drawRect(offset & size, Paint()..color = _color);
+    }
+    super.paint(context, offset);
   }
 }
 

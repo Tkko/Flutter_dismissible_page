@@ -100,12 +100,13 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
     // 1. If page is currently offset away from origin:
     // Any reverse drag must return the page to origin first (Fixes Issue #36)
     if (currentCoord != 0) {
-      // Another finger holds the page, which moves only with that one.
+      // Another finger can hold the page, which moves only with that one. This
+      // drag takes over when that finger lifts, so its end counts from now on.
+      _isDismissDragging = true;
       if (!arbiter.claim(this, _dragPointer)) return;
       // Touching a displaced page (also one still rebounding) takes it over
       // before anything else, which stops the rebound animation. A page that
       // is leaving, or held by a pending confirmation, does not move.
-      _isDismissDragging = true;
       arbiter.startDrag();
       if (!arbiter.isDragging) return;
       final isReversing =
@@ -151,8 +152,8 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
       final physicalDelta = _physicalScrollDelta(beyondEdge, axisDirection);
       final offsetDelta =
           isVertical ? Offset(0, physicalDelta) : Offset(physicalDelta, 0);
-      if (arbiter.isDeltaAllowed(offsetDelta) &&
-          arbiter.claim(this, _dragPointer)) {
+      if (arbiter.isDeltaAllowed(offsetDelta) && !arbiter.isHeldByOther(this)) {
+        arbiter.claim(this, _dragPointer);
         if (toEdge != 0) {
           super.applyUserOffset(toEdge);
         }
@@ -176,7 +177,7 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
         newActivity != null &&
         newActivity is! DragScrollActivity) {
       _isDismissDragging = false;
-      final arbiter = _arbiter;
+      final arbiter = _arbiter?..release(this);
       if (arbiter?.driver == this) arbiter?.cancelDrag();
     }
     super.beginActivity(newActivity);
@@ -186,7 +187,7 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
   void goBallistic(double velocity) {
     final wasDismissDragging = _isDismissDragging;
     _isDismissDragging = false;
-    final arbiter = _arbiter;
+    final arbiter = _arbiter?..release(this);
     if (wasDismissDragging &&
         arbiter != null &&
         arbiter.isDragging &&
@@ -207,7 +208,7 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
   void dispose() {
     if (_isDismissDragging) {
       _isDismissDragging = false;
-      final arbiter = _arbiter;
+      final arbiter = _arbiter?..release(this);
       if (arbiter?.driver == this) arbiter?.cancelDrag();
     }
     super.dispose();

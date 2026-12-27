@@ -97,18 +97,47 @@ class _DismissibleArbiter extends ChangeNotifier {
   /// widget that tracks the pointers.
   int? Function(Offset globalPosition)? pointerLocator;
 
+  /// Tells whether a pointer is still down. Set by the same widget.
+  bool Function(int pointer)? isPointerDown;
+
+  // What else tried to move the page while the driver held it, with its pointer.
+  final Map<Object, int> _waiting = {};
+
   /// Whether something other than [source] holds the page.
   bool isHeldByOther(Object source) =>
       _isDragging && _driver != null && _driver != source;
 
   /// Makes [source], moved by [pointer], the [driver]. Returns false when
-  /// something else already holds the page.
+  /// something else already holds the page. [source] is then next in line, until
+  /// it lets go with [release].
   bool claim(Object source, int? pointer) {
-    if (isHeldByOther(source)) return false;
+    if (isHeldByOther(source)) {
+      if (pointer != null) _waiting[source] = pointer;
+      return false;
+    }
     if (!_isDragging || _driver == null) {
+      _waiting.clear();
       _driver = source;
       _driverPointer = pointer;
     }
+    return true;
+  }
+
+  /// Takes [source] out of the line for the page.
+  void release(Object source) => _waiting.remove(source);
+
+  /// Gives a displaced page to another finger that drags on it, if there is one.
+  /// The drag goes on, so neither an end nor a start is reported.
+  bool handOver() {
+    if (!_isDragging || !isOffsetNonZero) return false;
+    _waiting.removeWhere(
+      (source, pointer) => !(isPointerDown?.call(pointer) ?? false),
+    );
+    if (_waiting.isEmpty) return false;
+    final next = _waiting.entries.first;
+    _waiting.remove(next.key);
+    _driver = next.key;
+    _driverPointer = next.value;
     return true;
   }
 
@@ -347,9 +376,10 @@ class _DismissibleArbiter extends ChangeNotifier {
   }
 
   /// Ends the drag. [velocity] is the release velocity along the dismiss axis,
-  /// in the same pixels per second as the page [offset].
+  /// in the same pixels per second as the page [offset]. Another finger that
+  /// drags on the page takes it over instead.
   void endDrag({double velocity = 0.0}) {
-    if (!_isDragging) return;
+    if (!_isDragging || handOver()) return;
     _isDragging = false;
     _lockedAxis = null;
 
@@ -508,12 +538,7 @@ class _DismissibleArbiter extends ChangeNotifier {
   /// Lets a new touch take hold of a page that has left the screen but was not
   /// removed. A finger that was already down when the page left cannot: its
   /// release would dismiss the page a second time.
-  ///
-  /// With [isFirst], no other pointer is down, so a drag that is still open lost
-  /// its driver, such as a list that was removed. It is cancelled, so the page
-  /// goes back and the new touch can take over.
-  void handlePointerDown({required bool isFirst}) {
-    if (isFirst) cancelDrag();
+  void handlePointerDown() {
     if (_isExiting && !isAnimating) _isExiting = false;
   }
 

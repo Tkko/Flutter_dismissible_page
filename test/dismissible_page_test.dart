@@ -40,24 +40,30 @@ void main() {
       );
     });
 
-    testWidgets('omits ColoredBox when background is none', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: DismissiblePage(
-            onDismissed: () {},
-            background: const DismissiblePageBackground.none(),
-            enabled: false,
-            child: const FlutterLogo(),
-          ),
-        ),
-      );
+    for (final enabled in [true, false]) {
+      testWidgets('paints its background, enabled: $enabled', (tester) async {
+        Future<void> pump(DismissiblePageBackground background) =>
+            tester.pumpWidget(
+              MaterialApp(
+                home: DismissiblePage(
+                  onDismissed: () {},
+                  background: background,
+                  enabled: enabled,
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            );
 
-      final coloredBoxInsideDismissible = find.descendant(
-        of: find.byType(DismissiblePage),
-        matching: find.byType(ColoredBox),
-      );
-      expect(coloredBoxInsideDismissible, findsNothing);
-    });
+        await pump(const DismissiblePageBackground.solid(Color(0xff123456)));
+        expect(
+          find.byType(DismissiblePage),
+          paints..rect(color: const Color(0xff123456)),
+        );
+
+        await pump(const DismissiblePageBackground.none());
+        expect(find.byType(DismissiblePage), isNot(paints..rect()));
+      });
+    }
 
     testWidgets('onDragUpdate is called during dragging', (tester) async {
       DismissiblePageDragUpdateDetails? lastDetails;
