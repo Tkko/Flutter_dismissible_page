@@ -175,6 +175,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
       () => _RegionPanGestureRecognizer(isInRegion: _isInDragRegion),
       (recognizer) {
         recognizer
+          ..direction = widget.direction
           ..dragStartBehavior = widget.dragStartBehavior
           ..gestureSettings = gestureSettings
           ..onUpdate = _handlePanUpdate
@@ -505,10 +506,25 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
 
 /// A [PanGestureRecognizer] that only accepts pointers, and trackpad gestures,
 /// that start where `isInRegion` says a drag may start.
+///
+/// It claims a drag only for movement the page can follow: along the axis of
+/// [direction], or any movement with [DismissiblePageDismissDirection.all]. A
+/// plain pan also claims a drag for moving sideways, and takes it from a list
+/// that needs the rest of it.
+///
+/// It stays a pan, rather than a vertical or horizontal drag recognizer, so
+/// that [direction] can change during a drag, and so that it keeps the longer
+/// pan slop: a child that pans still wins against the page.
 class _RegionPanGestureRecognizer extends PanGestureRecognizer {
   _RegionPanGestureRecognizer({required this.isInRegion});
 
   final bool Function(Offset globalPosition) isInRegion;
+
+  DismissiblePageDismissDirection direction =
+      DismissiblePageDismissDirection.all;
+
+  // How far the pointers moved along each axis of the page, in global pixels.
+  Offset _moved = Offset.zero;
 
   @override
   bool isPointerAllowed(PointerEvent event) =>
@@ -517,4 +533,65 @@ class _RegionPanGestureRecognizer extends PanGestureRecognizer {
   @override
   bool isPointerPanZoomAllowed(PointerPanZoomStartEvent event) =>
       isInRegion(event.position) && super.isPointerPanZoomAllowed(event);
+
+  @override
+  void handleEvent(PointerEvent event) {
+    // Before super, which asks whether the distance is enough.
+    if (event is PointerMoveEvent) {
+      _addMovement(event, event.localDelta, event.localPosition);
+    } else if (event is PointerPanZoomUpdateEvent) {
+      _addMovement(
+        event,
+        event.localPanDelta,
+        event.localPosition + event.localPan,
+      );
+    }
+    super.handleEvent(event);
+  }
+
+  void _addMovement(PointerEvent event, Offset localDelta, Offset localEnd) {
+    final transform = event.transform;
+    final localToGlobal =
+        transform == null ? null : Matrix4.tryInvert(transform);
+    double globalDistance(Offset delta) =>
+        PointerEvent.transformDeltaViaPositions(
+          transform: localToGlobal,
+          untransformedDelta: delta,
+          untransformedEndPosition: localEnd,
+        ).distance;
+    _moved += Offset(
+      globalDistance(Offset(localDelta.dx, 0)) * localDelta.dx.sign,
+      globalDistance(Offset(0, localDelta.dy)) * localDelta.dy.sign,
+    );
+  }
+
+  @override
+  bool hasSufficientGlobalDistanceToAccept(
+    PointerDeviceKind pointerDeviceKind,
+    double? deviceTouchSlop,
+  ) {
+    final slop = computePanSlop(pointerDeviceKind, gestureSettings);
+    return switch (direction) {
+      DismissiblePageDismissDirection.all =>
+        super.hasSufficientGlobalDistanceToAccept(
+          pointerDeviceKind,
+          deviceTouchSlop,
+        ),
+      DismissiblePageDismissDirection.vertical ||
+      DismissiblePageDismissDirection.up ||
+      DismissiblePageDismissDirection.down =>
+        _moved.dy.abs() > slop,
+      DismissiblePageDismissDirection.horizontal ||
+      DismissiblePageDismissDirection.startToEnd ||
+      DismissiblePageDismissDirection.endToStart =>
+        _moved.dx.abs() > slop,
+      DismissiblePageDismissDirection.none => false,
+    };
+  }
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {
+    super.didStopTrackingLastPointer(pointer);
+    _moved = Offset.zero;
+  }
 }
