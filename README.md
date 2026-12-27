@@ -392,6 +392,7 @@ Dismissing needs clear intent, and the defaults lean towards keeping the page:
 - A release past the threshold that drifts back towards the origin (faster than `cancelVelocity`) cancels, even though the page was far enough.
 - A fling only dismisses before the threshold when it is fast (`flingVelocity`) and the page has already moved `flingMinDistance`.
 - A pull on a scrollable only dismisses the page when the gesture began at that edge. Scrolling quickly to the top and carrying on stays a scroll. Lift and pull again to dismiss.
+- A pull that grabs a list while it still bounces at its edge moves the page too, but dismisses by distance only (`dismissThresholds`), never by fling speed, so repeated flicks to the top don't close the page by speed.
 - `onDragUpdate` reports `details.willDismiss`, true while letting go would dismiss by distance, so you can show a "release to close" hint.
 
 If the page contains something draggable that competes with the dismiss gesture, such as a zoomable image or a slider, set `enabled: false` while it is in use.

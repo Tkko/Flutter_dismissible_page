@@ -385,13 +385,16 @@ class _DismissibleArbiter extends ChangeNotifier {
   /// Ends the drag. [velocity] is the release velocity along the dismiss axis,
   /// in the same pixels per second as the page [offset]. Another finger that
   /// drags on the page takes it over instead.
-  void endDrag({double velocity = 0.0}) {
+  ///
+  /// Without [canFling] an outward fling does not dismiss the page by itself:
+  /// it has to be past its dismiss threshold.
+  void endDrag({double velocity = 0.0, bool canFling = true}) {
     if (!_isDragging || handOver()) return;
     _isDragging = false;
     _lockedAxis = null;
 
     final shouldDismiss = switch (_flingDirection(velocity)) {
-      _FlingDirection.outward => true,
+      _FlingDirection.outward => canFling || _hasReachedDismissThreshold,
       _FlingDirection.inward => false,
       _FlingDirection.none => _hasReachedDismissThreshold,
     };

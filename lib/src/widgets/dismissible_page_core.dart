@@ -83,6 +83,7 @@ class _ScrollGesture {
   const _ScrollGesture({
     this.beganAtStart = false,
     this.beganAtEnd = false,
+    this.beganInBounce = false,
     this.inRegion = true,
     this.pointer,
   });
@@ -92,6 +93,11 @@ class _ScrollGesture {
   /// and carrying on must not turn into a dismissal.
   final bool beganAtStart;
   final bool beganAtEnd;
+
+  /// Whether the finger grabbed the scrollable while it was bouncing.
+  /// Quick flicks to the edge can land there, so such a drag dismisses by
+  /// distance, not by speed.
+  final bool beganInBounce;
 
   /// Whether the finger went down inside the drag region.
   final bool inRegion;
@@ -377,7 +383,10 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
   Object? _trackedSource;
 
   void _endScrollDrag() {
+    final driver = _arbiter.driver;
+    final gesture = driver == null ? null : _scrollGestures[driver];
     _arbiter.endDrag(
+      canFling: !(gesture?.beganInBounce ?? false),
       velocity: _trackedSource == _arbiter.driver
           ? _axisVelocity(
               _releaseTracker.getVelocity().pixelsPerSecond,
@@ -453,6 +462,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
         beganAtStart:
             metrics.pixels <= metrics.minScrollExtent + _kEdgeTolerance,
         beganAtEnd: metrics.pixels >= metrics.maxScrollExtent - _kEdgeTolerance,
+        beganInBounce: _isBouncing(metrics),
         inRegion: position == null || _beganInDragRegion(position),
         pointer: position == null ? null : _pointerAt(position),
       );
@@ -519,10 +529,14 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
 
       // If page is currently offset, consume reverse scroll back towards origin
       if (currentCoord != 0) {
-        final physicalDelta = _physicalScrollDelta(
-          -(notification.scrollDelta ?? 0),
-          notification.metrics.axisDirection,
-        );
+        // The list resists a drag that grabbed its bounce, and such a drag only
+        // dismisses by distance, so the page follows the finger instead.
+        final physicalDelta = gesture.beganInBounce
+            ? (isVertical ? dragDetails.delta.dy : dragDetails.delta.dx)
+            : _physicalScrollDelta(
+                -(notification.scrollDelta ?? 0),
+                notification.metrics.axisDirection,
+              );
         final nextCoord =
             currentCoord + physicalDelta * _arbiter.dragSensitivity;
         if (currentCoord * nextCoord <= 0) {
@@ -571,6 +585,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
           return false;
         }
         _arbiter.endDrag(
+          canFling: !gesture.beganInBounce,
           velocity: endVelocity == null ? 0 : _axisVelocity(endVelocity),
         );
       }
