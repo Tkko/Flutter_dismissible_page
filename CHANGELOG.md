@@ -10,6 +10,7 @@
   - With `fullscreenDialog: false`, the back button inside the route no longer has a label, such as the previous page's title.
   - With `fullscreenDialog: false`, a Cupertino page below no longer runs its outgoing transition for this route.
   - It now uses `PageRoute`'s default rule when deciding whether to react to a route opened on top, and with `fullscreenDialog: true` (the default) it stops the route below from reacting on every supported Flutter version. A custom `transitionBuilder` that uses `secondaryAnimation` may behave differently.
+- The configuration and detail classes, such as `DismissiblePageGesture`, `DismissiblePageMotion` and `DismissiblePageDragUpdateDetails`, are now `final`: they can't be extended, implemented or mocked. Create instances of them instead.
 - For Cupertino route features such as navigation bar titles, push `DismissiblePage` inside a `CupertinoPageRoute` or your own route instead.
 
 ### Enhancements
@@ -22,7 +23,8 @@
 - Fixed the page taking a drag that starts across its dismiss axis and then turns along it. With a single-axis `direction` such as `down`, starting such a drag on a list moved or dismissed the page although the list was scrolled away from its edge, or kept the list from scrolling. The page now claims a drag only for movement along its own axis, and never with `DismissiblePageDismissDirection.none`. `DismissiblePageDismissDirection.all` still claims a drag in any direction.
 - Fixed a page that leaves from one side only (`up`, `down`, `startToEnd` or `endToStart`) taking a drag that starts the other way. Neither the page nor a list across its axis moved for the rest of that drag.
 - Fixed the page being released, and possibly dismissed, while a finger still holds it, when another scrollable moves: a gallery that is still settling after a swipe, or a carousel that advances by itself. When code scrolls the list that is dragging the page (`jumpTo`, `animateTo`), the page now goes back and `onDragCancel` is called.
-- Fixed a page that is pulled through a list going back while a finger still holds it, and calling `onDragCancel`, once its background has faded out (at 40% of the page by default).
+- Fixed a page that is pulled through a list going back while a finger still holds it, and calling `onDragCancel`, once its background has faded out (at 40% of the page by default) or a custom background returns null.
+- Fixed a list that changes while it drags the page. When it gets too short to scroll, the page goes back instead of being dismissed under the finger. When its scroll physics change, the page stays with the finger. When it is removed, the page no longer stays displaced after the finger lifts.
 - Fixed `onDismissed` being called during a drag that is interrupted. Popping the page or opening a dialog while a finger held the page past its threshold closed a second route. An interrupted drag now calls `onDragCancel` instead of `onDragEnd`.
 - Fixed `DismissiblePage.dismiss` during a drag calling `onDismissed` twice. It now cancels the drag, and a page that is leaving ignores the finger.
 - Fixed a second finger releasing, and possibly dismissing, a page that the first one still holds, or sending it back. The page is released when the finger that holds it lifts and no other finger drags on it. Until then another finger that lifts, or that the system cancels, does not affect it.

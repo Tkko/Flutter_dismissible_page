@@ -421,6 +421,7 @@ Screen readers can dismiss the page with their dismiss gesture unless `direction
 - `DismissiblePageRebound` and `DismissiblePageExit` are sealed classes. Test variants with `is DismissiblePageSpringRebound` and so on instead of `isSpring`.
 - `DismissiblePageDragUpdateDetails` compares all of its fields, not only `offset`.
 - `GlobalKeyExtension.globalPaintBounds` was removed.
+- Since 3.0.0 the configuration and detail classes, such as `DismissiblePageGesture` and `DismissiblePageDragUpdateDetails`, are `final` and can't be extended, implemented or mocked.
 
 `background` and `borderRadius` remain widget arguments.
 

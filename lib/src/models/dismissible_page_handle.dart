@@ -7,7 +7,7 @@ part of '../dismissible_page.dart';
 /// a [ListenableBuilder] for UI that follows the drag, such as a progress
 /// indicator, without [DismissiblePage.onDragUpdate] plumbing.
 @immutable
-class DismissiblePageHandle implements Listenable {
+final class DismissiblePageHandle implements Listenable {
   const DismissiblePageHandle._(this._arbiter);
 
   final _DismissibleArbiter _arbiter;

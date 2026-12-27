@@ -2,7 +2,7 @@ part of '../dismissible_page.dart';
 
 /// Details outputted by [DismissiblePage.onDragUpdate] method
 @immutable
-class DismissiblePageDragUpdateDetails {
+final class DismissiblePageDragUpdateDetails {
   ///
   const DismissiblePageDragUpdateDetails({
     required this.radius,

@@ -3,7 +3,7 @@ part of '../dismissible_page.dart';
 /// How a drag translates into the movement and visual effects of a
 /// [DismissiblePage].
 @immutable
-class DismissiblePageTransform {
+final class DismissiblePageTransform {
   ///
   const DismissiblePageTransform({
     this.dragSensitivity = 0.7,
