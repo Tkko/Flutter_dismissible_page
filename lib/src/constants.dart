@@ -30,6 +30,16 @@ const Duration _kDismissDuration = Duration(milliseconds: 340);
 /// screen keeps its momentum instead of accelerating away from rest.
 const double _kMomentumVelocity = 400;
 
+/// How a sheet opens and closes by itself, also when it is dismissed without a
+/// drag: without a wind-up. A sheet as tall as the screen covers a lot of it in
+/// one frame, so the curve is flatter at its start than [Curves.easeOutCubic].
+const Duration _kSheetEnterDuration = Duration(milliseconds: 300);
+const Duration _kSheetExitDuration = Duration(milliseconds: 250);
+const Curve _kSheetCurve = Cubic(0.3, 0.6, 0.3, 1);
+
+/// How long after a sheet starts to open a tap on its barrier does nothing.
+const Duration _kDoubleTapGuard = Duration(milliseconds: 250);
+
 const Duration _kSlowExitDuration = Duration(milliseconds: 280);
 
 /// The shortest and longest a page leaving with momentum takes, in
@@ -48,6 +58,49 @@ const double _kSpringDistanceTolerance = 0.25;
 const double _kSpringVelocityTolerance = 5;
 
 const Duration _transitionDuration = Duration(milliseconds: 250);
+
+const Radius _kSheetRadius = Radius.circular(28);
+
+/// The least that counts as the size of what a full page covers at the edge of
+/// the screen, such as the status bar.
+const double _kFullPageDistance = 48;
+
+/// How many times that size before a full page a sheet starts to become one. At
+/// 1, its content would stop below the status bar while the sheet still grows.
+const double _kFullPageFactor = 4;
+
+/// The farthest a sheet moves past its ends, in logical pixels...
+const double _kStretchLimit = 90;
+
+/// ...and how much of the finger's movement it follows at first.
+const double _kStretchStiffness = 0.55;
+
+/// How much smaller the page behind a sheet gets, and its corners then.
+const double _kBackgroundScale = 0.08;
+const double _kBackgroundRadius = 12;
+
+/// How much narrower Android's back gesture makes a sheet, in logical pixels,
+/// and how it follows the finger. The values of Android's own sheets.
+const double _kBackGestureShrink = 48;
+const Curve _kBackGestureCurve = Cubic(0.1, 0.1, 0, 1);
+
+/// How much is left of the duration of an animation when the device asks to
+/// disable them, as in [AnimationController].
+const double _kReducedMotionFactor = 0.05;
+
+/// The same value as Material's `Colors.black54`.
+const Color _kSheetBarrierColor = Color(0x8A000000);
+
+/// Where lists in a page use its controller by themselves, as Flutter does it.
+const Set<TargetPlatform> _kMobilePlatforms = {
+  TargetPlatform.android,
+  TargetPlatform.iOS,
+  TargetPlatform.fuchsia,
+};
+
+/// Where lists in a sheet do. Flutter leaves out desktops, where a list would
+/// then not move the sheet.
+final Set<TargetPlatform> _kAllPlatforms = TargetPlatform.values.toSet();
 
 /// Fully transparent, the same value as Material's `Colors.transparent`.
 const Color _kTransparent = Color(0x00000000);

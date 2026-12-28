@@ -1,4 +1,7 @@
 example/media/*
+# The screenshots in pubspec.yaml.
+!example/media/maps.webp
+!example/media/music.webp
 # Miscellaneous
 *.class
 *.log
@@ -46,3 +49,6 @@ app.*.map.json
 example/android/app/debug
 example/android/app/profile
 example/android/app/release
+
+# Design documents
+docs/

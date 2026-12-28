@@ -153,6 +153,34 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
     }
   }
 
+  // Where this list was before its sheet was stretched, and where it is now
+  // because of that.
+  ({double before, double now})? _stretched;
+
+  // A stretched sheet has a larger list, which ends sooner. A list that has to
+  // move for that goes back with the sheet, unless it is scrolled meanwhile.
+  @override
+  bool correctForNewDimensions(
+    ScrollMetrics oldPosition,
+    ScrollMetrics newPosition,
+  ) {
+    if (_stretched?.now != pixels) _stretched = null;
+    final isStretched = _arbiter?.isStretched ?? false;
+    final before = _stretched?.before ?? pixels;
+    if (activity!.isScrolling || !isStretched && _stretched == null) {
+      _stretched = null;
+      return super.correctForNewDimensions(oldPosition, newPosition);
+    }
+    final now = before.clamp(
+      newPosition.minScrollExtent,
+      newPosition.maxScrollExtent,
+    );
+    _stretched = isStretched ? (before: before, now: now) : null;
+    if (now == pixels) return true;
+    correctPixels(now);
+    return false;
+  }
+
   // Flutter replaces the position of a list, for example when its physics
   // change, and moves a drag in progress to the new one.
   @override
@@ -194,6 +222,20 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
   }
 
   @override
+  void pointerScroll(double delta) {
+    final scroll = _physicalScrollDelta(delta, axisDirection);
+    final arbiter = _arbiter;
+    if (arbiter != null &&
+        arbiter.takesWheel(
+          axis == Axis.vertical ? Offset(0, scroll) : Offset(scroll, 0),
+        )) {
+      arbiter.handleWheel();
+    } else {
+      super.pointerScroll(delta);
+    }
+  }
+
+  @override
   void applyUserOffset(double delta) {
     final arbiter = _arbiter;
     if (arbiter == null ||
@@ -218,6 +260,17 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
         arbiter.release(this);
         if (arbiter.driver == this) arbiter.endDrag(canDismiss: false);
       }
+      _scrollByFinger(delta);
+      return;
+    }
+
+    // A sheet can rest below fully open while its list is scrolled, for example
+    // after the keyboard closed. Pulling it further out then scrolls the list
+    // back first, as it does in a sheet that is fully open.
+    if (arbiter._sheet != null &&
+        currentCoord * delta > 0 &&
+        !_isDismissDragging &&
+        !(delta > 0 ? _dragBeganAtStart : _dragBeganAtEnd)) {
       _scrollByFinger(delta);
       return;
     }
@@ -281,8 +334,9 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
       final physicalDelta = _physicalScrollDelta(beyondEdge, axisDirection);
       final offsetDelta =
           isVertical ? Offset(0, physicalDelta) : Offset(physicalDelta, 0);
-      if (arbiter.isDeltaAllowed(offsetDelta) && !arbiter.isHeldByOther(this)) {
-        arbiter.claim(this, _dragPointer);
+      if (arbiter.isDeltaAllowed(offsetDelta) &&
+          !arbiter.isHeldByOther(this) &&
+          arbiter.claim(this, _dragPointer)) {
         if (toEdge != 0) {
           _scrollByFinger(toEdge);
         }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Benchmarks take longer than a screen stays on, and need it. -->
+    <bool name="keep_screen_on">true</bool>
+</resources>

@@ -1,111 +1,101 @@
 import 'package:dismissible_page/dismissible_page.dart';
 import 'package:material_ui/material_ui.dart';
 
-void main() {
-  runApp(const MaterialApp(home: SimpleExample()));
-}
+void main() => runApp(const MaterialApp(home: SimpleExample()));
 
-/// This is a basic usage of DismissiblePage
-/// For more examples check the demo/folder
+/// The smallest example of a page and of a sheet that are dragged away.
+/// For finished screens see the `demo` folder.
 class SimpleExample extends StatelessWidget {
-  static const imagePath = 'assets/images/home_1.png';
-
   const SimpleExample({super.key});
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: const Text('Simple Example'),
-        titleTextStyle: TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w600,
-          color: Colors.black.withValues(alpha: .85),
-        ),
-      ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 20),
-          child: GestureDetector(
-            onTap: () {
-              // Use extension method to use [TransparentRoute]
-              // This will push page without route background
-              context.pushTransparentRoute(
-                const SecondPage(imagePath: imagePath),
-              );
-            },
-            child: Hero(
-              tag: imagePath,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.asset(imagePath, fit: BoxFit.cover),
-              ),
-            ),
+  static const imagePath = 'assets/images/home_1.webp';
+
+  Future<void> _openSheet(BuildContext context) async {
+    final picked = await context.showDismissibleSheet<int>(
+      semanticLabel: 'Items',
+      // Leave this out for a sheet that is as tall as its content.
+      detents: const [
+        DismissibleSheetDetent.fraction(0.5),
+        DismissibleSheetDetent.fullPage(),
+      ],
+      builder: (context, controller) => Material(
+        child: ListView.builder(
+          // Lets a pull on the list move the sheet.
+          controller: controller,
+          itemCount: 40,
+          itemBuilder: (context, index) => ListTile(
+            title: Text('Item ${index + 1}'),
+            onTap: () => Navigator.of(context).pop(index + 1),
           ),
         ),
       ),
     );
+    if (picked == null || !context.mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('You picked item $picked')));
   }
-}
-
-class SecondPage extends StatelessWidget {
-  final String imagePath;
-
-  const SecondPage({super.key, required this.imagePath});
 
   @override
-  Widget build(BuildContext context) {
-    return DismissiblePage(
-      onDismissed: () => Navigator.of(context).pop(),
-      // Start of the optional properties
-      isFullScreen: false,
-      enabled: true,
-      borderRadius: const DismissiblePageRadius.fixed(10),
-      transform: const DismissiblePageTransform(
-        dragSensitivity: 1.0,
-        maxTransformValue: .8,
-        minScale: .8,
-      ),
-      direction: DismissiblePageDismissDirection.all,
-      background: DismissiblePageBackground.fadeOut(const Color(0x00000000)),
-      gesture: const DismissiblePageGesture(
-        dismissThresholds: {
-          DismissiblePageSide.up: .2,
-          DismissiblePageSide.down: .2,
-          DismissiblePageSide.start: .3,
-          DismissiblePageSide.end: .3,
-        },
-      ),
-      motion: const DismissiblePageMotion(
-        continueOnDismiss: true,
-        thresholdHaptics: true,
-      ),
-      // End of the optional properties
-      child: Scaffold(
-        body: SingleChildScrollView(
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Dismissible Page')),
+        body: Padding(
+          padding: const EdgeInsets.all(20),
           child: Column(
+            children: [
+              Expanded(
+                child: Center(
+                  child: GestureDetector(
+                    // The route is transparent, so the page below shows while
+                    // this one is dragged away.
+                    onTap: () => context.pushTransparentRoute(
+                      const DetailsPage(imagePath: imagePath),
+                    ),
+                    child: Hero(
+                      tag: imagePath,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.asset(imagePath, fit: BoxFit.cover),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              SafeArea(
+                child: FilledButton(
+                  onPressed: () => _openSheet(context),
+                  child: const Text('Open a sheet'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+class DetailsPage extends StatelessWidget {
+  const DetailsPage({required this.imagePath, super.key});
+
+  final String imagePath;
+
+  @override
+  Widget build(BuildContext context) => DismissiblePage(
+        onDismissed: () => Navigator.of(context).pop(),
+        // Everything below is optional.
+        direction: DismissiblePageDismissDirection.all,
+        borderRadius: const DismissiblePageRadius.transition(from: 0, to: 24),
+        motion: const DismissiblePageMotion(thresholdHaptics: true),
+        child: Scaffold(
+          body: ListView(
+            padding: EdgeInsets.zero,
             children: [
               Hero(
                 tag: imagePath,
                 child: Image.asset(imagePath, fit: BoxFit.cover),
               ),
-              ...List.generate(40, (index) => index + 1).map((index) {
-                return ListTile(
-                  title: Text(
-                    'Item $index',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                );
-              }),
+              for (var i = 1; i <= 40; i++) ListTile(title: Text('Item $i')),
             ],
           ),
         ),
-      ),
-    );
-  }
+      );
 }

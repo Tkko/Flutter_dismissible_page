@@ -63,7 +63,7 @@ final class DismissiblePageDragRegion {
   int get hashCode => Object.hash(_side, _extent, _test);
 }
 
-/// What counts as a dismissing drag of a [DismissiblePage].
+/// What counts as a dismissing drag of a [DismissiblePage] or a sheet.
 ///
 /// How the released page then moves is configured by
 /// [DismissiblePageMotion].
@@ -78,6 +78,29 @@ final class DismissiblePageGesture {
     this.lockAxis = false,
     this.dragRegion = const DismissiblePageDragRegion.anywhere(),
   })  : assert(flingVelocity > 0, 'flingVelocity must be greater than 0'),
+        assert(cancelVelocity >= 0, 'cancelVelocity must not be negative'),
+        assert(
+          flingMinDistance >= 0 && flingMinDistance <= 1,
+          'flingMinDistance must be between 0.0 and 1.0',
+        );
+
+  /// The defaults of a sheet. It follows the finger one to one and is pulled
+  /// from its list, so it has to move further than a page before it closes.
+  ///
+  /// Use this to change some values of a sheet and keep the others.
+  const DismissiblePageGesture.sheet({
+    this.dismissThresholds = const <DismissiblePageSide, double>{
+      DismissiblePageSide.up: 0.35,
+      DismissiblePageSide.down: 0.35,
+      DismissiblePageSide.start: 0.35,
+      DismissiblePageSide.end: 0.35,
+    },
+    this.flingVelocity = 700,
+    this.flingMinDistance = 0.05,
+    this.cancelVelocity = 300,
+    this.dragRegion = const DismissiblePageDragRegion.anywhere(),
+  })  : lockAxis = false,
+        assert(flingVelocity > 0, 'flingVelocity must be greater than 0'),
         assert(cancelVelocity >= 0, 'cancelVelocity must not be negative'),
         assert(
           flingMinDistance >= 0 && flingMinDistance <= 1,
@@ -117,6 +140,9 @@ final class DismissiblePageGesture {
   /// needs only a hint, while dismissing needs clear intent, so a page that is
   /// drifting back is never dismissed by accident. Use 0 to cancel on any
   /// inward movement, or [double.infinity] to never cancel.
+  ///
+  /// A sheet with detents that is released faster than this goes to the next
+  /// detent in that direction. A slower one goes to the nearest.
   final double cancelVelocity;
 
   /// With [DismissiblePageDismissDirection.all], whether a drag sticks to the
@@ -128,7 +154,8 @@ final class DismissiblePageGesture {
   /// Where on the page a drag may start.
   ///
   /// It limits the page's own drag and the pull of a scrollable resting at
-  /// its edge. A scrollable keeps scrolling normally outside of it.
+  /// its edge, and the mouse wheel that opens a sheet. A scrollable keeps
+  /// scrolling normally outside of it.
   final DismissiblePageDragRegion dragRegion;
 
   @override

@@ -64,6 +64,10 @@ final class DismissiblePageSpringRebound extends DismissiblePageRebound {
   /// A spring that overshoots the origin slightly before settling.
   const DismissiblePageSpringRebound.bouncy() : this(dampingRatio: 0.65);
 
+  DismissiblePageSpringRebound get _withoutOvershoot => dampingRatio >= 1
+      ? this
+      : DismissiblePageSpringRebound(stiffness: stiffness);
+
   /// Spring stiffness, for a mass of 1.
   final double stiffness;
 
@@ -156,7 +160,91 @@ final class DismissiblePageCurveExit extends DismissiblePageExit {
   int get hashCode => Object.hash(curve, duration);
 }
 
-/// Tunes how [DismissiblePage] animates a released drag.
+/// How lists in a page or a sheet move when they are flung.
+///
+/// A list with [ScrollPhysics] of its own that decide this, such as
+/// [ClampingScrollPhysics], keeps them.
+@immutable
+sealed class DismissiblePageScrollMotion {
+  const DismissiblePageScrollMotion();
+
+  /// Feels at home on every platform: [DismissiblePageScrollMotion.platform] on
+  /// iOS and macOS, where lists fling far and bounce already, and
+  /// [DismissiblePageScrollMotion.fling] on the others.
+  const factory DismissiblePageScrollMotion.adaptive() =
+      DismissiblePageAdaptiveScroll;
+
+  /// A fling goes far and then stops, and bounces at the edges, on every
+  /// platform. iOS slows down early and creeps on for seconds instead, and
+  /// Android doesn't bounce.
+  ///
+  /// A list only bounces with the controller of the page, which most lists get
+  /// by themselves. With another one it keeps the edges of the platform.
+  const factory DismissiblePageScrollMotion.fling({
+    double friction,
+    double bounceStiffness,
+  }) = DismissiblePageFlingScroll;
+
+  /// Lists scroll as in the rest of the app.
+  const factory DismissiblePageScrollMotion.platform() =
+      DismissiblePagePlatformScroll;
+}
+
+/// A [DismissiblePageScrollMotion] that depends on the platform.
+final class DismissiblePageAdaptiveScroll extends DismissiblePageScrollMotion {
+  /// Creates a scroll motion that suits the platform.
+  const DismissiblePageAdaptiveScroll();
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) || other is DismissiblePageAdaptiveScroll;
+
+  @override
+  int get hashCode => (DismissiblePageAdaptiveScroll).hashCode;
+}
+
+/// A [DismissiblePageScrollMotion] that is the same on every platform.
+final class DismissiblePageFlingScroll extends DismissiblePageScrollMotion {
+  /// Creates a scroll motion with flings that go far.
+  const DismissiblePageFlingScroll({
+    this.friction = 0.011,
+    this.bounceStiffness = 200,
+  })  : assert(friction > 0, 'friction must be greater than 0'),
+        assert(bounceStiffness > 0, 'bounceStiffness must be greater than 0');
+
+  /// What slows a fling down. With less of it, a fling goes further. Lists on
+  /// Android have 0.015.
+  final double friction;
+
+  /// How stiff the spring at the edges is, for a mass of 0.5. Lists on iOS have
+  /// 100 in Flutter.
+  final double bounceStiffness;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DismissiblePageFlingScroll &&
+          friction == other.friction &&
+          bounceStiffness == other.bounceStiffness;
+
+  @override
+  int get hashCode => Object.hash(friction, bounceStiffness);
+}
+
+/// A [DismissiblePageScrollMotion] that leaves lists as they are.
+final class DismissiblePagePlatformScroll extends DismissiblePageScrollMotion {
+  /// Creates a scroll motion that changes nothing.
+  const DismissiblePagePlatformScroll();
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) || other is DismissiblePagePlatformScroll;
+
+  @override
+  int get hashCode => (DismissiblePagePlatformScroll).hashCode;
+}
+
+/// Tunes how [DismissiblePage] and the lists in it move after a drag.
 ///
 /// What counts as a dismissal (thresholds, fling speeds) is configured by
 /// [DismissiblePageGesture].
@@ -166,15 +254,34 @@ final class DismissiblePageMotion {
   const DismissiblePageMotion({
     this.rebound = const DismissiblePageRebound.spring(),
     this.exit = const DismissiblePageExit.momentum(),
+    this.scroll = const DismissiblePageScrollMotion.adaptive(),
     this.continueOnDismiss = false,
     this.thresholdHaptics = false,
   });
+
+  /// The defaults of a sheet. It moves further than a page that springs back,
+  /// so its spring is softer: it keeps the speed of a flick, and swings a little
+  /// past a snap point before it settles. It stops exactly at its largest size.
+  ///
+  /// Use this to change some values of a sheet and keep the others.
+  const DismissiblePageMotion.sheet({
+    this.rebound = const DismissiblePageRebound.spring(
+      stiffness: 400,
+      dampingRatio: 0.8,
+    ),
+    this.exit = const DismissiblePageExit.momentum(),
+    this.scroll = const DismissiblePageScrollMotion.adaptive(),
+    this.thresholdHaptics = false,
+  }) : continueOnDismiss = true;
 
   /// How the page returns to its origin when a drag ends without dismissing.
   final DismissiblePageRebound rebound;
 
   /// How the page leaves the screen when it is dismissed.
   final DismissiblePageExit exit;
+
+  /// How lists in the page move when they are flung.
+  final DismissiblePageScrollMotion scroll;
 
   /// Whether the page keeps moving off-screen in the drag direction, carrying
   /// the release velocity, while [DismissiblePage.onDismissed] runs.
@@ -197,6 +304,7 @@ final class DismissiblePageMotion {
       other is DismissiblePageMotion &&
           rebound == other.rebound &&
           exit == other.exit &&
+          scroll == other.scroll &&
           continueOnDismiss == other.continueOnDismiss &&
           thresholdHaptics == other.thresholdHaptics;
 
@@ -204,6 +312,7 @@ final class DismissiblePageMotion {
   int get hashCode => Object.hash(
         rebound,
         exit,
+        scroll,
         continueOnDismiss,
         thresholdHaptics,
       );

@@ -41,8 +41,8 @@ class ZoomableImagePage extends StatelessWidget {
         // The actual content widget is cleanly separated and passed to DismissibleInteractiveViewer:
         body: DismissibleInteractiveViewer(
           child: Hero(
-            tag: photo.url,
-            child: DemoImage(photo.url),
+            tag: photo.asset,
+            child: DemoImage(photo.asset),
           ),
         ),
       ),

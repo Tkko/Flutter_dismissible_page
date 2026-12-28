@@ -1,6 +1,20 @@
-## Unreleased
+## 3.1.0
 
+This release adds sheets: modal ones, persistent ones, and sheets that become a page. For existing pages, lists outside of iOS and macOS scroll differently by default, and semantics are fixed, see below.
+
+- Added `context.showDismissibleSheet`: a modal sheet that is dragged away to close, also from a list in it. It sizes to its content, stays above the keyboard, and a swipe or a tap outside respects a `PopScope`. It can sit at any `side`, float with a `margin`, blur or scale the page behind it, and let heroes fly. It follows Android's back gesture.
+- Added `context.closeDismissibleSheet`, which closes the sheet around a widget with a result, and never the page below. `context.maybeCloseDismissibleSheet` does the same, but respects a `PopScope`, for a close button.
+- Added snap points for sheets (`detents`), and `DismissibleSheetController` to move and follow a sheet from code. A mouse wheel opens a sheet before it scrolls its list. A sheet moves without animations when the device asks for that.
+- Added `DismissibleSheetStyle`, the size and look of a sheet, to share between all sheets of an app.
+- Added `DismissibleSheet.keyboardInsetOf`, how much the keyboard lifts the sheet around a widget, for content that needs less room while the user types.
+- Added `DismissibleSheetVisibleArea`, which keeps a footer or a centered child visible at every snap point.
+- Added `DismissibleSheetDetent.fullPage`, at which a sheet becomes a page that covers the status bar.
+- Added `DismissiblePageMotion.scroll`. Outside of iOS and macOS, lists in a page or a sheet now have flings that go further and bounce at the edges. **To keep the old scrolling, set `DismissiblePageScrollMotion.platform()`.**
+- Added `DismissiblePageGesture.sheet` and `DismissiblePageMotion.sheet`, which have the defaults of a sheet. Its spring is softer than that of a page: it keeps the speed of a flick, and swings a little past a snap point before it settles.
+- Added `DismissibleSheet`, a persistent sheet that is a part of the page. With `collapseOnBack`, the back button makes it small before it leaves the page.
+- Added `DismissibleSheetPage` and `TransparentPage` for a `Navigator` with pages, such as with `go_router`.
 - Fixed a button in the page merging into the page's own semantics node, which made it as large as the page for screen readers ([#83](https://github.com/Tkko/Flutter_dismissible_page/issues/83)). The page no longer takes a name from its content either, so set `semanticLabel` to give it one.
+- Rebuilt the [demo](https://tkko.github.io/Flutter_dismissible_page) around screens everybody knows: a map with a sheet, a music player that grows from its mini player, a video that shrinks for its comments, stories, a photo viewer, cards that become pages, and stacked share sheets. The README shows recordings of them, with links to their code.
 
 ## 3.0.1
 

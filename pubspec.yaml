@@ -1,13 +1,17 @@
 name: dismissible_page
-description: Flutter widget that allows you to dismiss page to any direction, forget the boring back button and
-  plain transitions..
-version: 3.0.1
+description: Pages and bottom sheets that are dragged away. Snap points, persistent
+  sheets, sheets that become a page, nested scrolling, heroes and springs.
+version: 3.1.0
 homepage: https://github.com/Tkko/Flutter_dismissible_page
 repository: https://github.com/Tkko/Flutter_dismissible_page
 issue_tracker: https://github.com/Tkko/Flutter_dismissible_page/issues
 screenshots:
-  - description: 'Dismissible page demo'
+  - description: 'Pages that are dragged away in any direction'
     path: dismissible_page_demo.webp
+  - description: 'A sheet with snap points over a map, that opens into a full page'
+    path: example/media/maps.webp
+  - description: 'A mini player that grows into the full player under the finger'
+    path: example/media/music.webp
 funding:
   - https://ko-fi.com/tornike_dev
 

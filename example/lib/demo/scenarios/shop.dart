@@ -1,5 +1,5 @@
 import 'package:dismissible_page/dismissible_page.dart';
-import 'package:dismissible_page_example/demo/pages/dismissible_page_demo.dart';
+import 'package:dismissible_page_example/demo/widgets/dismissible_demo.dart';
 import 'package:dismissible_page_example/demo/scenarios/demo_data.dart';
 import 'package:dismissible_page_example/demo/widgets/demo_image.dart';
 import 'package:dismissible_page_example/demo/widgets/dismissible_screen.dart';
@@ -58,7 +58,7 @@ class _ProductCard extends StatelessWidget {
               child: ExpandingHero(
                 tag: product.tag,
                 radius: 18,
-                child: DemoImage(product.photo.url),
+                child: DemoImage(product.photo.asset),
               ),
             ),
           ),
@@ -121,7 +121,7 @@ class _ProductPageState extends State<ProductPage> {
                   width: double.infinity,
                   child: ExpandingHero(
                     tag: product.tag,
-                    child: DemoImage(product.photo.url),
+                    child: DemoImage(product.photo.asset),
                   ),
                 ),
                 Padding(

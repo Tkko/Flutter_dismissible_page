@@ -2,12 +2,13 @@ import 'dart:math';
 import 'dart:ui';
 import 'package:dismissible_page_example/demo/models/demo_settings.dart';
 import 'package:dismissible_page_example/demo/models/models.dart';
-import 'package:dismissible_page_example/demo/pages/dismissible_page_demo.dart';
+import 'package:dismissible_page_example/demo/pages/demo_home.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:dismissible_page_example/demo/theme/demo_text.dart';
 
-class MyCustomScrollBehavior extends MaterialScrollBehavior {
-  // Override behavior methods and getters like dragDevices
+/// Lets a mouse drag lists, like a finger does.
+class DemoScrollBehavior extends MaterialScrollBehavior {
+  const DemoScrollBehavior();
+
   @override
   Set<PointerDeviceKind> get dragDevices => {
         PointerDeviceKind.touch,
@@ -35,69 +36,82 @@ class _AppViewState extends State<AppView> {
     return DemoSettings(model: _model, child: _buildApp());
   }
 
-  Widget _buildApp() {
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        final app = MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: ThemeData(
-            primaryColor: accentColor,
-            scaffoldBackgroundColor: Colors.white,
-            appBarTheme: const AppBarTheme(backgroundColor: Colors.white),
-            chipTheme: const ChipThemeData(selectedColor: accentColor),
-            sliderTheme: SliderThemeData(
-              activeTrackColor: accentColor,
-              activeTickMarkColor: accentColor,
-              thumbColor: accentColor,
-              inactiveTrackColor: accentColor.withValues(alpha: .2),
+  Widget _buildApp() => LayoutBuilder(
+        builder: (context, constraints) {
+          final app = MaterialApp(
+            title: 'Dismissible Page',
+            debugShowCheckedModeBanner: false,
+            // For all routes, so that a mouse can drag every list.
+            scrollBehavior: const DemoScrollBehavior(),
+            theme: ThemeData(
+              primaryColor: accentColor,
+              scaffoldBackgroundColor: Colors.white,
+              appBarTheme: const AppBarTheme(
+                backgroundColor: Colors.white,
+                surfaceTintColor: Colors.transparent,
+              ),
+              chipTheme: const ChipThemeData(selectedColor: accentColor),
+              sliderTheme: SliderThemeData(
+                activeTrackColor: accentColor,
+                activeTickMarkColor: accentColor,
+                thumbColor: accentColor,
+                inactiveTrackColor: accentColor.withValues(alpha: .2),
+              ),
             ),
-          ),
-          home: ScrollConfiguration(
-            behavior: MyCustomScrollBehavior(),
-            child: const DismissiblePageDemo(),
-          ),
-        );
+            home: const DemoHome(),
+          );
+          return constraints.biggest.shortestSide > 600
+              ? _DeviceFrame(space: constraints.biggest, child: app)
+              : app;
+        },
+      );
+}
 
-        final shortestSide =
-            min(constraints.maxWidth.abs(), constraints.maxHeight.abs());
+/// A phone in the middle of a large window, such as that of a browser.
+class _DeviceFrame extends StatelessWidget {
+  const _DeviceFrame({required this.space, required this.child});
 
-        if (shortestSide > 600) {
-          return Container(
-            color: Colors.white,
-            alignment: Alignment.center,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Text(
-                    'Dismissible Examples',
-                    style: DemoText.titleLarge,
-                  ),
-                ),
-                Flexible(
-                  child: Container(
-                    width: 500,
-                    height: min(1100, constraints.maxHeight.abs()),
-                    margin: const EdgeInsets.all(20),
-                    clipBehavior: Clip.antiAlias,
-                    foregroundDecoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: Colors.black, width: 15),
-                    ),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.black, width: 15),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: app,
-                  ),
+  final Size space;
+  final Widget child;
+
+  static const _bezel = 12.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final height = min(900.0, space.height - 48);
+    final screen = Size(min(430, height * 0.5), height - _bezel * 2);
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: ColoredBox(
+        color: const Color(0xffe9ecf1),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.all(_bezel),
+            decoration: BoxDecoration(
+              color: const Color(0xff15171c),
+              borderRadius: BorderRadius.circular(48),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x33000000),
+                  blurRadius: 48,
+                  offset: Offset(0, 20),
                 ),
               ],
             ),
-          );
-        }
-        return app;
-      },
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(36),
+              child: SizedBox.fromSize(
+                size: screen,
+                // The app is as large as this screen, not as the window.
+                child: MediaQuery(
+                  data: MediaQuery.of(context).copyWith(size: screen),
+                  child: child,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

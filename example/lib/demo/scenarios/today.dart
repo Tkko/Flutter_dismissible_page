@@ -1,5 +1,5 @@
 import 'package:dismissible_page/dismissible_page.dart';
-import 'package:dismissible_page_example/demo/pages/dismissible_page_demo.dart';
+import 'package:dismissible_page_example/demo/widgets/dismissible_demo.dart';
 import 'package:dismissible_page_example/demo/scenarios/demo_data.dart';
 import 'package:dismissible_page_example/demo/widgets/demo_image.dart';
 import 'package:dismissible_page_example/demo/widgets/expanding_hero.dart';
@@ -30,8 +30,9 @@ class TodayPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: _background,
       body: SafeArea(
+        bottom: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 48),
           children: [
             Row(
               children: [
@@ -136,7 +137,7 @@ class StoryVisual extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        DemoImage(story.photo.url),
+        DemoImage(story.photo.asset),
         const DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(

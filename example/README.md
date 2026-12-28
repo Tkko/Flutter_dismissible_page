@@ -1,16 +1,27 @@
-# example
+# Dismissible Page examples
 
-dismissible_page example
+- [`lib/main.dart`](lib/main.dart): the smallest example of a page and of a sheet.
+- [`lib/demo`](lib/demo): the [live demo](https://tkko.github.io/Flutter_dismissible_page).
 
-## Getting Started
+```bash
+flutter run                              # the small example
+flutter run --target=lib/demo/demo.dart  # the demo
+```
 
-This project is a starting point for a Flutter application.
+## Showcase
 
-A few resources to get you started if this is your first Flutter project:
+| Screen | What to look at |
+| :--- | :--- |
+| [Maps](lib/demo/showcase/maps.dart) | A persistent sheet with three snap points, and buttons that ride on it |
+| [Music player](lib/demo/showcase/music_player.dart) | One sheet from mini player to full page, without a route or a hero |
+| [Short video](lib/demo/showcase/short_video.dart) | A page that makes room for its sheet, and a field above the keyboard |
+| [Stories](lib/demo/showcase/stories.dart) | A cube of pages, and a hero back to another avatar than it came from |
+| [Photos](lib/demo/showcase/photos.dart) | Paging, zooming and dragging away on the same photo |
+| [Today](lib/demo/scenarios/today.dart) | Cards that expand into pages |
+| [Share sheet](lib/demo/showcase/share_sheet.dart) | A sheet on top of a sheet that returns a result |
 
-- [Lab: Write your first Flutter app](https://flutter.dev/docs/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://flutter.dev/docs/cookbook)
+The photos in [`assets/photos`](assets/photos) are from Unsplash, under its [license](https://unsplash.com/license).
 
-For help getting started with Flutter, view our
-[online documentation](https://flutter.dev/docs), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Recordings
+
+`../scripts/record_demos.sh` renders the recordings of the README into [`media`](media), without a device. It needs `ffmpeg`.

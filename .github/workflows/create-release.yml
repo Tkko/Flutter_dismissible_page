@@ -22,7 +22,13 @@ permissions:
   contents: read
 
 jobs:
+  benchmarks:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/benchmarks.yml
+
   release:
+    needs: benchmarks
     permissions:
       contents: write
       actions: write

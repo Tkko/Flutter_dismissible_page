@@ -431,7 +431,7 @@ void main() {
 
     // -------------------------------------------------------------------------
     // Scenario 6: Fullscreen Hero Image Viewer
-    // (Matches ScrollablePage / LargeImages fullscreen image viewer)
+    // (A fullscreen image viewer)
     // -------------------------------------------------------------------------
     testWidgets('Benchmark: Fullscreen Hero Image Viewer Dismissal',
         (tester) async {
