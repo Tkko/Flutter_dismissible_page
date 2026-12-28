@@ -77,6 +77,29 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    testWidgets('is only clipped while it has corners', (tester) async {
+      await open(tester);
+      Clip clip() => tester
+          .widget<ClipRRect>(
+            find.ancestor(
+              of: find.byKey(_sheet),
+              matching: find.byType(ClipRRect),
+            ),
+          )
+          .clipBehavior;
+      expect(clip(), Clip.antiAlias);
+      sheet.animateTo(_page);
+      await tester.pumpAndSettle();
+      expect(clip(), Clip.none);
+      final gesture = await tester.startGesture(const Offset(400, 100));
+      await gesture.moveBy(const Offset(0, 40));
+      await gesture.moveBy(const Offset(0, 40));
+      await tester.pump(_frame);
+      expect(clip(), Clip.antiAlias);
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+
     testWidgets(
       'starts as a sheet and covers the screen after a pull',
       (tester) async {

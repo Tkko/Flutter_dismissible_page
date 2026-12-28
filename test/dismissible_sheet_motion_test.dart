@@ -245,7 +245,7 @@ void main() {
     });
 
     // Until it is open, it could be the second tap of a double tap.
-    for (final after in [300, 1000]) {
+    for (final after in [270, 330, 1000]) {
       testWidgets('closes from a tap outside $after ms after it opened',
           (tester) async {
         final home = await _pumpHome(tester);

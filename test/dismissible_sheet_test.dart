@@ -419,7 +419,7 @@ void main() {
     final home = await _pumpHome(tester);
     home.showDismissibleSheet<void>(builder: (_, __) => _short());
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 125));
+    await tester.pump(const Duration(milliseconds: 200));
     final before = _top(tester);
     expect(before, inExclusiveRange(400, 450));
     Navigator.of(home).pop();

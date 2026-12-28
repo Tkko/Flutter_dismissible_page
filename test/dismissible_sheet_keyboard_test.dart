@@ -190,6 +190,56 @@ void main() {
     }
   });
 
+  testWidgets('a second drag while the room of the keyboard closes sticks too',
+      (tester) async {
+    _usePhone(tester);
+    await tester.pumpWidget(const MaterialApp(home: Text('Home')));
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    tester.element(find.text('Home')).showDismissibleSheet<void>(
+          dismissKeyboardOnDrag: true,
+          builder: (_, __) => Material(
+            key: _sheet,
+            child: SizedBox(
+              height: 250,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: TextField(focusNode: focus),
+              ),
+            ),
+          ),
+        );
+    await tester.pumpAndSettle();
+    focus.requestFocus();
+    _keyboard(tester, 300);
+    await tester.pumpAndSettle();
+
+    final first = await tester.startGesture(const Offset(200, 400));
+    await first.moveBy(const Offset(0, 30));
+    await first.moveBy(const Offset(0, 10));
+    _keyboard(tester, 0);
+    await tester.pump(const Duration(milliseconds: 200));
+    await first.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    final released = _rect(tester).top;
+    expect(released, inExclusiveRange(300, 540));
+
+    final second = await tester.startGesture(Offset(200, released + 100));
+    await second.moveBy(const Offset(0, 30));
+    await tester.pump(_frame);
+    final start = _rect(tester).top;
+    for (var i = 1; i <= 5; i++) {
+      await second.moveBy(const Offset(0, 4));
+      await tester.pump(_frame);
+      expect(_rect(tester).top, moreOrLessEquals(start + i * 4));
+    }
+    await tester.pump(const Duration(milliseconds: 300));
+    await second.up();
+    await tester.pumpAndSettle();
+    expect(_rect(tester), const Rect.fromLTRB(0, 550, 400, 800));
+  });
+
   group('keyboardInsetOf in a Scaffold that makes room', () {
     late double inset;
 

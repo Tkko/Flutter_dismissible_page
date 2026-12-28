@@ -20,12 +20,8 @@ class _ShortVideoPageState extends State<ShortVideoPage> {
 
   final _sheet = DismissibleSheetController();
 
-  // The transition of the open sheet.
-  final _transition = ValueNotifier<Animation<double>?>(null);
-
   @override
   void dispose() {
-    _transition.dispose();
     _sheet.dispose();
     super.dispose();
   }
@@ -39,10 +35,7 @@ class _ShortVideoPageState extends State<ShortVideoPage> {
           barrierLabel: 'Close comments',
           edgeColor: Colors.white,
         ),
-        builder: (context, controller) => _SheetTransition(
-          transition: _transition,
-          child: CommentsSheet(controller: controller),
-        ),
+        builder: (context, controller) => CommentsSheet(controller: controller),
       );
 
   @override
@@ -50,72 +43,26 @@ class _ShortVideoPageState extends State<ShortVideoPage> {
         backgroundColor: Colors.black,
         // The keyboard is for the comments, which move above it by themselves.
         resizeToAvoidBottomInset: false,
-        body: ValueListenableBuilder(
-          valueListenable: _transition,
-          builder: (context, transition, _) => LayoutBuilder(
-            builder: (context, constraints) => ListenableBuilder(
-              listenable: Listenable.merge([_sheet, transition]),
-              builder: (context, child) => _VideoFrame(
-                covered: _coveredHeight(transition, constraints.maxHeight) +
-                    MediaQuery.viewInsetsOf(context).bottom,
-                child: child!,
-              ),
-              child: SizedBox(
-                height: constraints.maxHeight,
-                child: PageView(
-                  scrollDirection: Axis.vertical,
-                  children: [
-                    for (final clip in demoClips)
-                      _Clip(clip: clip, onComments: _showComments),
-                  ],
-                ),
+        body: LayoutBuilder(
+          builder: (context, constraints) => ListenableBuilder(
+            listenable: _sheet,
+            builder: (context, child) => _VideoFrame(
+              covered: _sheet.extent + MediaQuery.viewInsetsOf(context).bottom,
+              child: child!,
+            ),
+            child: SizedBox(
+              height: constraints.maxHeight,
+              child: PageView(
+                scrollDirection: Axis.vertical,
+                children: [
+                  for (final clip in demoClips)
+                    _Clip(clip: clip, onComments: _showComments),
+                ],
               ),
             ),
           ),
         ),
       );
-
-  /// How much of the screen the sheet covers right now.
-  double _coveredHeight(Animation<double>? transition, double height) {
-    if (transition == null || !_sheet.isAttached) return 0;
-    final extent = _sheet.extent;
-    // A sheet that is swiped away moves by itself, not with its transition.
-    final isSwipedAway = extent < height * 0.62 - 1;
-    if (isSwipedAway) return extent;
-    final curve = transition.status == AnimationStatus.reverse
-        ? Curves.easeInCubic
-        : Curves.easeOutCubic;
-    return extent * curve.transform(transition.value);
-  }
-}
-
-/// Tells the page which transition its sheet has.
-class _SheetTransition extends StatefulWidget {
-  const _SheetTransition({required this.transition, required this.child});
-
-  final ValueNotifier<Animation<double>?> transition;
-  final Widget child;
-
-  @override
-  State<_SheetTransition> createState() => _SheetTransitionState();
-}
-
-class _SheetTransitionState extends State<_SheetTransition> {
-  Animation<double>? _animation;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final animation = ModalRoute.of(context)?.animation;
-    if (animation == _animation) return;
-    _animation = animation;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) widget.transition.value = animation;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
 }
 
 /// Scales the video into what the sheet leaves free.

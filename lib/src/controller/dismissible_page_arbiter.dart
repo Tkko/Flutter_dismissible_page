@@ -992,7 +992,7 @@ class _DismissibleArbiter extends ChangeNotifier {
       curve: exit is DismissiblePageCurveExit
           ? exit.curve
           : isSheet
-              ? _kSheetExitCurve
+              ? _kSheetCurve
               : _kExitCurve,
     );
     onDismissed();

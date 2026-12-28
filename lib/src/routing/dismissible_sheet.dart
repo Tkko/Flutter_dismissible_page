@@ -13,7 +13,9 @@ part of '../dismissible_page.dart';
 ///
 /// A swipe and a tap on the barrier respect a [PopScope] in the sheet, like
 /// the back button does. They also leave a sheet open that is the only route of
-/// its navigator. To close it from code with a result, use [Navigator.pop].
+/// its navigator. To close it from code with a result, use
+/// [DismissibleContextExt.closeDismissibleSheet], or
+/// [DismissibleContextExt.maybeCloseDismissibleSheet] to respect a [PopScope].
 class DismissibleSheetPage<T> extends Page<T> {
   /// Creates a sheet page.
   const DismissibleSheetPage({
@@ -30,8 +32,8 @@ class DismissibleSheetPage<T> extends Page<T> {
     this.motion = const DismissiblePageMotion.sheet(),
     this.barrierDismissible = true,
     this.semanticLabel,
-    this.transitionDuration = _transitionDuration,
-    this.reverseTransitionDuration = _transitionDuration,
+    this.transitionDuration = _kSheetEnterDuration,
+    this.reverseTransitionDuration = _kSheetExitDuration,
     super.key,
     super.name,
     super.arguments,
@@ -101,7 +103,8 @@ class DismissibleSheetPage<T> extends Page<T> {
   /// largest size, unless it floats with a [DismissibleSheetStyle.margin].
   final DismissiblePageMotion motion;
 
-  /// Whether a tap outside the sheet closes it, once it has opened.
+  /// Whether a tap outside the sheet closes it. One right after it starts to open
+  /// does not: that can be the second tap of a double tap.
   final bool barrierDismissible;
 
   /// The label screen readers announce for the sheet, also when it opens. With
@@ -213,8 +216,9 @@ mixin _SheetRoute<T> on ModalRoute<T> {
     super.install();
     _curved = CurvedAnimation(
       parent: animation!,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeInCubic,
+      curve: _kSheetCurve,
+      // The same curve in time, as the animation then runs backwards.
+      reverseCurve: _kSheetCurve.flipped,
     );
   }
 
@@ -279,7 +283,7 @@ mixin _SheetRoute<T> on ModalRoute<T> {
   //
   // Only the back button goes back a step in a navigator of the content. A swipe
   // moves the whole sheet, so that is what leaves.
-  bool _mayLeave({bool isBack = false}) {
+  bool _mayLeave({bool isBack = false, Object? result}) {
     if (popDisposition == RoutePopDisposition.doNotPop) {
       final page = settings;
       final steps = {if (!isBack) ..._popEntries.where(_isStep)};
@@ -290,9 +294,9 @@ mixin _SheetRoute<T> on ModalRoute<T> {
           );
       if (!isBlocked) return isCurrent ? !isFirst : page is! Page;
       for (final entry in _popEntries.difference(steps)) {
-        entry.onPopInvokedWithResult(false, null);
+        entry.onPopInvokedWithResult(false, result);
       }
-      if (page is Page) page.onPopInvoked(false, null);
+      if (page is Page) page.onPopInvoked(false, result);
       return false;
     }
     // A route with a page can't be removed from below another one.
@@ -348,9 +352,13 @@ mixin _SheetRoute<T> on ModalRoute<T> {
   }
 
   // The second tap of a double tap on what opens the sheet lands on the barrier,
-  // and would close the sheet again.
+  // and would close the sheet again. A later one turns the sheet around.
   void _handleBarrierTap() {
-    if (animation!.status == AnimationStatus.forward) return;
+    final animation = this.animation!;
+    if (animation.status == AnimationStatus.forward &&
+        transitionDuration * animation.value < _kDoubleTapGuard) {
+      return;
+    }
     _viewKey.currentState?._arbiter?.dismiss();
   }
 
@@ -440,10 +448,12 @@ mixin _SheetRoute<T> on ModalRoute<T> {
           [secondaryAnimation, if (!_isDisposed) _expanded],
         ),
         builder: (context, child) {
-          final amount = Curves.easeOutCubic.transform(
-                secondaryAnimation.value.clamp(0.0, 1.0),
-              ) *
-              _expanded.value;
+          // Together with the sheet, in both directions.
+          // Heroes keep it offstage for a frame, with a complete transition.
+          final amount =
+              secondaryAnimation.isDismissed || _isDisposed || offstage
+                  ? 0.0
+                  : _curved.value * _expanded.value;
           final top = MediaQuery.paddingOf(context).top;
           // Behind a route that is not opaque, such as another sheet, are the
           // pages below it, which black would hide.
@@ -486,6 +496,7 @@ mixin _SheetRoute<T> on ModalRoute<T> {
           options: _options._common,
           transition: animation,
           slide: () => _slide,
+          isOffstage: () => offstage,
           onDismissed: _close,
           onWillDismiss: _mayLeave,
           onDismissStart: _startLeaving,

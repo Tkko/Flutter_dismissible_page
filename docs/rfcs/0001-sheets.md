@@ -73,7 +73,7 @@ GoRoute(
 | The navigator refuses the pop. `go_router` does this for routes with `onExit`, until it has an answer | The sheet comes back |
 | A page-based sheet is covered by another route | The sheet stays. Flutter 3.27 asserts when such a route is removed directly |
 
-**Closing from code:** `Navigator.pop` closes the page below when it runs twice, or after an `await` during which the user closed the sheet. Every app had to guard against that itself, so `context.closeDismissibleSheet(result)` only ever closes the sheet around it.
+**Closing from code:** `Navigator.pop` closes the page below when it runs twice, or after an `await` during which the user closed the sheet. Every app had to guard against that itself, so `context.closeDismissibleSheet(result)` only ever closes the sheet around it, together with its local history entries. `context.maybeCloseDismissibleSheet(result)` follows the rules above instead, for a close button.
 
 ### Small additions
 
@@ -85,7 +85,7 @@ GoRoute(
 | `margin` (default zero) | Space around the sheet, for a floating look. See below |
 | `DismissiblePageGesture.sheet` | The defaults of a sheet, so that changing one value doesn't bring back those of a page |
 | `DismissiblePageMotion.sheet` | The same for its motion: a softer spring than that of a page. It overshoots a snap point slightly, but not the largest size: the sheet would have to grow, with a layout for every frame |
-| `DismissiblePageMotion.scroll` | How lists in a page or a sheet move: flings that go far and bounce at the edges on every platform, or `platform()`. Only a list on the page's controller bounces, others would move together with the page |
+| `DismissiblePageMotion.scroll` | How lists in a page or a sheet move. `adaptive()`, the default, is native on iOS and macOS, where a different fling would stand out, and `fling()` elsewhere: it goes further and bounces at the edges. `platform()` changes nothing. Only a list on the page's controller bounces, others would move together with the page |
 | `borderRadius` | Clips the content and its shadow. `BorderRadius.zero` doesn't clip, so the content can cast a shadow |
 
 The size and the look (`maxExtentFactor`, `maxWidth`, `borderRadius`, `margin`, `enableStretch`, `barrierColor`, `barrierBlur`, `barrierLabel`, `scaleBackground` and `edgeColor`) are values of `DismissibleSheetStyle`, so that an app sets them once for sheets with and without a router package.
@@ -128,7 +128,7 @@ sheet.animateTo(const DismissibleSheetDetent.fraction(0.9));
 ```
 
 - `DismissibleSheetDetent` is a value type. It is not `sealed`, so that a new kind of detent doesn't break a `switch` in an app.
-- `DismissibleSheetController` is a `Listenable` with `detent`, `extent` (visible pixels), `expansion` (from 0 at the smallest detent to 1 at the largest), `isAttached`, `animateTo` and `dismiss`. It also notifies when its sheet appears or goes away.
+- `DismissibleSheetController` is a `Listenable` with `detent`, `extent` (visible pixels, which follow the transition of a modal sheet too), `expansion` (from 0 at the smallest detent to 1 at the largest), `isAttached`, `animateTo` and `dismiss`. It also notifies when its sheet appears or goes away.
 - `animateTo` takes one of the declared detents; another one is an assertion error. It also asserts when no sheet is attached. During a drag, it cancels the drag and then animates. While the sheet is closing, it does nothing. A persistent sheet that left but was not removed comes back.
 - Without `detents`, the sheet fits its content. Mixing "fit content" with fixed detents is left out, because one layout can't be both.
 - With `detents`, `maxExtentFactor` is not used.

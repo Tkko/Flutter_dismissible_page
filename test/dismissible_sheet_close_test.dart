@@ -103,4 +103,81 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Inside'), findsOneWidget);
   });
+
+  testWidgets('closes a sheet with local history entries', (tester) async {
+    final page = await _pumpPage(tester);
+    final result = page.showDismissibleSheet<int>(
+      builder: (_, __) => _content(remember()),
+    );
+    await tester.pumpAndSettle();
+    var removed = 0;
+    for (var i = 0; i < 2; i++) {
+      ModalRoute.of(inside)!.addLocalHistoryEntry(
+        LocalHistoryEntry(onRemove: () => removed++),
+      );
+    }
+
+    expect(inside.closeDismissibleSheet(1), isTrue);
+    await tester.pumpAndSettle();
+    expect(removed, 2);
+    expect(await result, 1);
+    expect(find.byKey(_sheet), findsNothing);
+    expect(find.text('Page'), findsOneWidget);
+  });
+
+  group('maybeCloseDismissibleSheet', () {
+    testWidgets('closes the sheet once, with its result', (tester) async {
+      final page = await _pumpPage(tester);
+      final result = page.showDismissibleSheet<int>(
+        builder: (_, __) => _content(remember()),
+      );
+      await tester.pumpAndSettle();
+      expect(inside.maybeCloseDismissibleSheet(1), isTrue);
+      expect(inside.maybeCloseDismissibleSheet(2), isFalse);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(inside.maybeCloseDismissibleSheet(3), isFalse);
+      await tester.pumpAndSettle();
+      expect(await result, 1);
+      expect(find.byKey(_sheet), findsNothing);
+      expect(find.text('Page'), findsOneWidget);
+    });
+
+    testWidgets('asks a PopScope, and tells it the result', (tester) async {
+      final page = await _pumpPage(tester);
+      final asked = <(bool, Object?)>[];
+      page.showDismissibleSheet<int>(
+        builder: (_, __) => PopScope<Object?>(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, result) =>
+              asked.add((didPop, result)),
+          child: _content(remember()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(inside.maybeCloseDismissibleSheet(1), isFalse);
+      await tester.pumpAndSettle();
+      expect(asked, [(false, 1)]);
+      expect(find.byKey(_sheet), findsOneWidget);
+      // The one that doesn't ask.
+      expect(inside.closeDismissibleSheet(2), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.byKey(_sheet), findsNothing);
+    });
+
+    testWidgets('only removes a local history entry', (tester) async {
+      final page = await _pumpPage(tester);
+      page.showDismissibleSheet<int>(
+        builder: (_, __) => _content(remember()),
+      );
+      await tester.pumpAndSettle();
+      var removed = 0;
+      ModalRoute.of(inside)!.addLocalHistoryEntry(
+        LocalHistoryEntry(onRemove: () => removed++),
+      );
+      expect(inside.maybeCloseDismissibleSheet(1), isFalse);
+      await tester.pumpAndSettle();
+      expect(removed, 1);
+      expect(find.byKey(_sheet), findsOneWidget);
+    });
+  });
 }

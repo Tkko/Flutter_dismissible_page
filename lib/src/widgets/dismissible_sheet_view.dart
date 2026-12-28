@@ -68,6 +68,7 @@ class _SheetView extends StatefulWidget {
     this.collapseOnBack = false,
     this.transition,
     this.slide,
+    this.isOffstage,
     super.key,
   });
 
@@ -93,6 +94,10 @@ class _SheetView extends StatefulWidget {
   /// 0.0 to 1.0.
   final Animation<double>? transition;
   final double Function()? slide;
+
+  /// Whether heroes keep a modal sheet offstage. For that frame, its transition
+  /// is complete.
+  final bool Function()? isOffstage;
 
   @override
   State<_SheetView> createState() => _SheetViewState();
@@ -203,6 +208,8 @@ class _SheetViewState extends State<_SheetView>
     _hold = AnimationController(vsync: this)
       ..addListener(() => setState(() {}));
     WidgetsBinding.instance.addObserver(this);
+    // The transition of a route is the same as long as it lives.
+    widget.transition?.addListener(_handleTransition);
     widget.options.controller?._attach(this);
   }
 
@@ -226,6 +233,7 @@ class _SheetViewState extends State<_SheetView>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.transition?.removeListener(_handleTransition);
     widget.options.controller?._detach(this);
     _back.dispose();
     _hold.dispose();
@@ -247,7 +255,26 @@ class _SheetViewState extends State<_SheetView>
   static double _positionOf(_DismissibleArbiter arbiter) =>
       arbiter._sheet?.along(arbiter.offset) ?? 0;
 
-  double get _visibleExtent => max(0, _extent - _edgeMargin - _position);
+  double get _visibleExtent {
+    if (widget.isOffstage?.call() ?? false) return 0;
+    final extent = _extent;
+    return max(
+      0,
+      extent - _edgeMargin - _position - extent * _slideFraction,
+    );
+  }
+
+  // A navigator with pages can move the transition while it builds.
+  void _handleTransition() {
+    final controller = widget.options.controller;
+    if (controller == null) return;
+    final scheduler = SchedulerBinding.instance;
+    if (scheduler.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      controller._notifyAfterFrame();
+    } else {
+      controller._notify();
+    }
+  }
 
   double get _expansion {
     final lowest = _arbiter?._sheet?.lowest;
@@ -834,7 +861,7 @@ class _SheetViewState extends State<_SheetView>
                   // Without corners a clip would only cut off the content's
                   // shadow.
                   clipBehavior:
-                      radius.resolve(TextDirection.ltr) == BorderRadius.zero
+                      corners.resolve(TextDirection.ltr) == BorderRadius.zero
                           ? Clip.none
                           : Clip.antiAlias,
                   child: child,

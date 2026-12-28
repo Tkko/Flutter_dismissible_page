@@ -21,15 +21,18 @@ class DismissibleSheetController extends ChangeNotifier {
 
   /// How much of the sheet is visible, in logical pixels, without its margin.
   ///
-  /// It follows drags and snaps, but not the transition of a modal sheet.
+  /// It follows drags, snaps and the transition of a modal sheet, so that what
+  /// is behind can make room for exactly what the sheet covers. It leaves out the
+  /// keyboard below the sheet, and how much Android's back gesture shrinks it.
   double get extent => _sheet?._visibleExtent ?? 0;
 
   /// How far the sheet is open, from 0.0 at its smallest detent to 1.0 at its
   /// largest, such as to fade a mini player into the full one.
   ///
-  /// Like [extent], it follows drags and snaps, but not the transition of a modal
-  /// sheet. It stays at 0.0 while the sheet is dragged away. A sheet with a
-  /// single size is at 1.0. Zero when the sheet is not on screen yet.
+  /// It follows drags and snaps, but not the transition of a modal sheet. It
+  /// stays at 0.0 while a sheet with several sizes is dragged away. One with a
+  /// single size is always at 1.0, also then: use [extent] to follow it. Zero
+  /// when the sheet is not on screen yet.
   double get expansion => _sheet?._expansion ?? 0;
 
   /// Moves the sheet to [detent], which has to be one of its detents.

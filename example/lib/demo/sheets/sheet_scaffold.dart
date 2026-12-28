@@ -139,7 +139,7 @@ class SheetScaffold extends StatelessWidget {
               IconButton(
                 tooltip: closeTooltip,
                 // Asks a PopScope first, like a swipe does.
-                onPressed: () => Navigator.of(context).maybePop(),
+                onPressed: () => context.maybeCloseDismissibleSheet(),
                 icon: const Icon(Icons.close),
               ),
           ],

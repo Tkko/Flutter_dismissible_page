@@ -30,10 +30,15 @@ const Duration _kDismissDuration = Duration(milliseconds: 340);
 /// screen keeps its momentum instead of accelerating away from rest.
 const double _kMomentumVelocity = 400;
 
-/// How a sheet leaves when it is dismissed without a drag: the way
-/// [Navigator.pop] closes it, without a wind-up.
-const Duration _kSheetExitDuration = _transitionDuration;
-const Curve _kSheetExitCurve = Curves.easeOutCubic;
+/// How a sheet opens and closes by itself, also when it is dismissed without a
+/// drag: without a wind-up. A sheet as tall as the screen covers a lot of it in
+/// one frame, so the curve is flatter at its start than [Curves.easeOutCubic].
+const Duration _kSheetEnterDuration = Duration(milliseconds: 300);
+const Duration _kSheetExitDuration = Duration(milliseconds: 250);
+const Curve _kSheetCurve = Cubic(0.3, 0.6, 0.3, 1);
+
+/// How long after a sheet starts to open a tap on its barrier does nothing.
+const Duration _kDoubleTapGuard = Duration(milliseconds: 250);
 
 const Duration _kSlowExitDuration = Duration(milliseconds: 280);
 
