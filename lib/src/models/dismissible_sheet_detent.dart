@@ -72,6 +72,7 @@ typedef _SheetStop = ({double offset, DismissibleSheetDetent? detent});
 class _SheetStops {
   const _SheetStops({
     required this.toward,
+    required this.space,
     required this.extent,
     required this.stops,
     required this.canDismiss,
@@ -80,6 +81,9 @@ class _SheetStops {
 
   /// The direction in which the sheet leaves, as a unit vector on the screen.
   final Offset toward;
+
+  /// How large the sheet can be here at most.
+  final double space;
 
   /// How large the sheet is when it is fully open, with its margin at the edge.
   /// Only known with detents.
@@ -153,6 +157,7 @@ class _SheetStops {
   bool operator ==(Object other) =>
       other is _SheetStops &&
       toward == other.toward &&
+      space == other.space &&
       extent == other.extent &&
       canDismiss == other.canDismiss &&
       canStretch == other.canStretch &&
@@ -161,6 +166,7 @@ class _SheetStops {
   @override
   int get hashCode => Object.hash(
         toward,
+        space,
         extent,
         canDismiss,
         canStretch,

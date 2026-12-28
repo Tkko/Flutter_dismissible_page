@@ -71,6 +71,8 @@ class _SheetView extends StatefulWidget {
     this.onDismissStart,
     this.onExited,
     this.onMove,
+    this.onBackStart,
+    this.onBackCommit,
     this.transition,
     this.slide,
     super.key,
@@ -86,6 +88,11 @@ class _SheetView extends StatefulWidget {
   /// it is to its largest detent.
   final void Function(double dismissed, double expanded)? onMove;
 
+  /// Asked when Android's back gesture starts. The sheet follows the gesture if
+  /// this returns true, and then calls [onBackCommit] if the user completes it.
+  final bool Function()? onBackStart;
+  final VoidCallback? onBackCommit;
+
   /// The transition of a modal sheet, and how far out it currently has it, from
   /// 0.0 to 1.0.
   final Animation<double>? transition;
@@ -95,7 +102,8 @@ class _SheetView extends StatefulWidget {
   State<_SheetView> createState() => _SheetViewState();
 }
 
-class _SheetViewState extends State<_SheetView> {
+class _SheetViewState extends State<_SheetView>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final GlobalKey<_DismissiblePageCoreState> _coreKey = GlobalKey();
   final GlobalKey _contentKey = GlobalKey();
   final FocusNode _focusNode = FocusNode(
@@ -116,16 +124,25 @@ class _SheetViewState extends State<_SheetView> {
   bool _isKeyboardOpen = false;
   DismissibleSheetDetent? _detentBeforeKeyboard;
 
+  // How far the back gesture has the sheet, from 0 to 1.
+  late final AnimationController _back;
+
+  // Whether a navigator in the sheet has a page to go back to.
+  bool _canContentPop = false;
+
   @override
   void initState() {
     super.initState();
+    _back = AnimationController(vsync: this, duration: _transitionDuration);
+    WidgetsBinding.instance.addObserver(this);
     widget.options.controller?._attach(this);
-    // The arbiter exists once the sheet is laid out.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _arbiter?.addListener(_handleMove);
-      _handleMove();
-    });
+  }
+
+  // The arbiter exists once the sheet is laid out. Below an opaque route, that
+  // is later than the first frame.
+  void _handleArbiterCreated(_DismissibleArbiter arbiter) {
+    arbiter.addListener(_handleMove);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _handleMove());
   }
 
   @override
@@ -140,7 +157,9 @@ class _SheetViewState extends State<_SheetView> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.options.controller?._detach(this);
+    _back.dispose();
     _focusNode.dispose();
     super.dispose();
   }
@@ -190,6 +209,45 @@ class _SheetViewState extends State<_SheetView> {
   void _comeBack() {
     _leavingFrom = null;
     _arbiter?.comeBack();
+    _endBack();
+  }
+
+  void _endBack() => _back.animateBack(0, curve: Curves.easeOutCubic);
+
+  // Flutter tells every observer about the gesture, and all that return true
+  // go back. So this leaves it to a page in the sheet, if there is one.
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) {
+    if (backEvent.isButtonEvent ||
+        _canContentPop ||
+        (_arbiter?.isBusy ?? true) ||
+        !(widget.onBackStart?.call() ?? false)) {
+      return false;
+    }
+    _followBack(backEvent);
+    return true;
+  }
+
+  @override
+  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) =>
+      _followBack(backEvent);
+
+  @override
+  void handleCancelBackGesture() => _endBack();
+
+  @override
+  void handleCommitBackGesture() => widget.onBackCommit?.call();
+
+  void _followBack(PredictiveBackEvent backEvent) =>
+      _back.value = _kBackGestureCurve.transform(backEvent.progress);
+
+  // The sheet gets smaller by the same distance at any size.
+  double get _backScale {
+    final size = _arbiter?._layoutSize ?? Size.zero;
+    final cross = widget.options.isVertical ? size.width : size.height;
+    return cross == 0
+        ? 1
+        : 1 - min(_kBackGestureShrink / cross, 0.5) * _back.value;
   }
 
   void _handleDismissStart() {
@@ -206,7 +264,8 @@ class _SheetViewState extends State<_SheetView> {
   }
 
   // At a small detent the focused field can be off-screen, so the sheet opens
-  // fully for the keyboard, and goes back afterwards unless the user moved it.
+  // fully for the keyboard. It goes back when the keyboard closes or is for a
+  // field outside of it, unless the user moved it.
   void _followKeyboard() {
     final arbiter = _arbiter;
     if (!mounted || arbiter == null) return;
@@ -214,7 +273,7 @@ class _SheetViewState extends State<_SheetView> {
       if (arbiter.stop == 0 || arbiter.isBusy) return;
       _detentBeforeKeyboard ??= arbiter.detent;
       arbiter.animateToStop(0);
-    } else if (!_isKeyboardOpen && _detentBeforeKeyboard != null) {
+    } else if (_detentBeforeKeyboard != null) {
       final detent = _detentBeforeKeyboard!;
       // The app can have changed the detents meanwhile.
       final stop =
@@ -331,6 +390,7 @@ class _SheetViewState extends State<_SheetView> {
 
     final stops = _SheetStops(
       toward: toward,
+      space: available,
       extent: smallest,
       canDismiss: options.canDismiss,
       canStretch: options.enableStretch,
@@ -362,6 +422,7 @@ class _SheetViewState extends State<_SheetView> {
       onWillDismiss: widget.onWillDismiss,
       onDismissStart: _handleDismissStart,
       onExited: widget.onExited,
+      onArbiterCreated: _handleArbiterCreated,
       onDragStart: _handleDragStart,
       direction: !options.enableDrag
           ? DismissiblePageDismissDirection.none
@@ -376,7 +437,9 @@ class _SheetViewState extends State<_SheetView> {
       // Touches beside the sheet, such as on its margin or above a small
       // detent, are for what is behind it.
       hitTestBehavior: HitTestBehavior.deferToChild,
-      dragStartBehavior: DragStartBehavior.down,
+      // Over a button, a drag only wins once the finger has moved a little. The
+      // sheet starts from there, as a list does, and does not jump to catch up.
+      dragStartBehavior: DragStartBehavior.start,
       background: const DismissiblePageBackground.none(),
       borderRadius: const DismissiblePageRadius.none(),
       gesture: options.gesture,
@@ -393,6 +456,7 @@ class _SheetViewState extends State<_SheetView> {
         thresholdHaptics: options.motion.thresholdHaptics,
       ),
       semanticLabel: options.semanticLabel,
+      namesRoute: widget.transition != null,
       contentBuilder: (context, controller) => Padding(
         padding: EdgeInsets.only(
           left: toward.dx < 0 ? edge : 0,
@@ -404,7 +468,7 @@ class _SheetViewState extends State<_SheetView> {
       ),
     );
 
-    return Padding(
+    final view = Padding(
       padding: around,
       child: Align(
         alignment: Alignment(toward.dx, toward.dy),
@@ -429,10 +493,14 @@ class _SheetViewState extends State<_SheetView> {
             child: widget.transition == null
                 ? core
                 : AnimatedBuilder(
-                    animation: widget.transition!,
+                    animation: Listenable.merge([widget.transition, _back]),
                     builder: (context, child) => FractionalTranslation(
                       translation: toward * _slideFraction,
-                      child: child,
+                      child: Transform.scale(
+                        scale: _backScale,
+                        alignment: Alignment(toward.dx, toward.dy),
+                        child: child,
+                      ),
                     ),
                     child: core,
                   ),
@@ -440,6 +508,11 @@ class _SheetViewState extends State<_SheetView> {
         ),
       ),
     );
+    // The navigator clips a modal sheet. What a persistent one moved out would
+    // cover the widgets beside it.
+    return widget.transition == null
+        ? ClipRect(clipper: _SheetClipper(toward), child: view)
+        : view;
   }
 
   Widget _content(
@@ -466,19 +539,27 @@ class _SheetViewState extends State<_SheetView> {
         toward: canGrow ? toward : null,
         child: ClipRRect(
           borderRadius: radius,
+          // Without corners a clip would only cut off the content's shadow.
+          clipBehavior: radius.resolve(TextDirection.ltr) == BorderRadius.zero
+              ? Clip.none
+              : Clip.antiAlias,
           // Gaps in the content belong to the sheet, not to what is behind it.
           child: Listener(
             behavior: HitTestBehavior.opaque,
             child: Focus(
               focusNode: _focusNode,
               includeSemantics: false,
-              onFocusChange: (hasFocus) {
-                if (hasFocus) _followKeyboard();
-              },
-              child: Builder(
-                key: _contentKey,
-                builder: (context) =>
-                    widget.options.builder(context, controller),
+              onFocusChange: (_) => _followKeyboard(),
+              child: NotificationListener<NavigationNotification>(
+                onNotification: (notification) {
+                  _canContentPop = notification.canHandlePop;
+                  return false;
+                },
+                child: Builder(
+                  key: _contentKey,
+                  builder: (context) =>
+                      widget.options.builder(context, controller),
+                ),
               ),
             ),
           ),
@@ -486,6 +567,25 @@ class _SheetViewState extends State<_SheetView> {
       ),
     );
   }
+}
+
+/// Clips a sheet at its edge of the space only, so that a shadow on its other
+/// sides stays.
+class _SheetClipper extends CustomClipper<Rect> {
+  const _SheetClipper(this.toward);
+
+  final Offset toward;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(
+        toward.dx < 0 ? 0 : Rect.largest.left,
+        toward.dy < 0 ? 0 : Rect.largest.top,
+        toward.dx > 0 ? size.width : Rect.largest.right,
+        toward.dy > 0 ? size.height : Rect.largest.bottom,
+      );
+
+  @override
+  bool shouldReclip(_SheetClipper oldClipper) => toward != oldClipper.toward;
 }
 
 /// Makes a sheet that is pulled past fully open larger, by the gap that would
@@ -574,12 +674,17 @@ class _RenderSheetStretch extends RenderShiftedBox {
       size = constraints.smallest;
       return;
     }
-    child.layout(constraints, parentUsesSize: true);
-    size = child.size;
+    // With detents the size is known, and the child is only laid out once.
+    final isTight = constraints.isTight;
+    if (!isTight) child.layout(constraints, parentUsesSize: true);
+    size = isTight ? constraints.smallest : child.size;
     final parentData = child.parentData! as BoxParentData;
     parentData.offset = Offset.zero;
     final toward = _toward;
-    if (_gap == 0 || toward == null) return;
+    if (_gap == 0 || toward == null) {
+      if (isTight) child.layout(constraints, parentUsesSize: true);
+      return;
+    }
     child.layout(
       BoxConstraints.tight(
         Size(

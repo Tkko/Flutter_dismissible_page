@@ -12,8 +12,8 @@ part of '../dismissible_page.dart';
 /// content in a `Material` or a [ColoredBox].
 ///
 /// A swipe and a tap on the barrier respect a [PopScope] in the sheet, like
-/// the back button does. To close it from code with a result, use
-/// [Navigator.pop].
+/// the back button does. They also leave a sheet open that is the only route of
+/// its navigator. To close it from code with a result, use [Navigator.pop].
 class DismissibleSheetPage<T> extends Page<T> {
   /// Creates a sheet page.
   const DismissibleSheetPage({
@@ -30,7 +30,7 @@ class DismissibleSheetPage<T> extends Page<T> {
     this.enableStretch = true,
     this.dismissKeyboardOnDrag = false,
     this.enableHeroes = false,
-    this.gesture = _kSheetGesture,
+    this.gesture = const DismissiblePageGesture.sheet(),
     this.motion = const DismissiblePageMotion(),
     this.barrierColor = _kSheetBarrierColor,
     this.barrierBlur = 0,
@@ -87,6 +87,10 @@ class DismissibleSheetPage<T> extends Page<T> {
 
   /// The corners the sheet is clipped to, or null for round corners on the
   /// side that faces the screen.
+  ///
+  /// The clip also cuts off a shadow of the content. [BorderRadius.zero] does
+  /// not clip, so that a `Material` with a shape and an elevation of its own
+  /// can cast one.
   final BorderRadiusGeometry? borderRadius;
 
   /// The space around the sheet, for a floating look. The bottom margin stays
@@ -94,7 +98,8 @@ class DismissibleSheetPage<T> extends Page<T> {
   final EdgeInsetsGeometry margin;
 
   /// Whether the sheet can be dragged, also from a list in it. Without it, the
-  /// barrier, the back button and code still close the sheet.
+  /// barrier, the back button and code still close the sheet. With [detents],
+  /// the end of a list in it is then only visible at the largest one.
   final bool enableDrag;
 
   /// Whether the sheet follows a drag a little past its largest size, and gets
@@ -113,7 +118,9 @@ class DismissibleSheetPage<T> extends Page<T> {
   final bool enableHeroes;
 
   /// What counts as a dismissing drag. Thresholds are fractions of the size
-  /// of the sheet at its smallest detent, 0.35 by default.
+  /// of the sheet at its smallest detent, 0.35 by default. To change only some
+  /// values, use [DismissiblePageGesture.sheet], which has the defaults of a
+  /// sheet instead of those of a page.
   final DismissiblePageGesture gesture;
 
   /// How a released sheet moves. [DismissiblePageMotion.continueOnDismiss] is
@@ -140,11 +147,12 @@ class DismissibleSheetPage<T> extends Page<T> {
   /// Whether a tap outside the sheet closes it.
   final bool barrierDismissible;
 
-  /// The label screen readers announce for the barrier.
+  /// The label screen readers announce for the barrier. Without it, they can't
+  /// tap the barrier to close the sheet.
   final String? barrierLabel;
 
-  /// The label screen readers announce for the sheet. With it, they can also
-  /// step through the [detents].
+  /// The label screen readers announce for the sheet, also when it opens. With
+  /// it, they can step through the [detents] too.
   final String? semanticLabel;
 
   /// How long the sheet takes to open.
@@ -203,10 +211,11 @@ class _HeroSheetRoute<T> extends PageRoute<T> with _SheetRoute<T> {
   @override
   bool get maintainState => true;
 
-  // Otherwise the page below stays where it is, as below a popup.
+  // Otherwise the page below stays where it is, as below a popup, and does not
+  // run a transition of its own.
   @override
   bool canTransitionFrom(TransitionRoute<dynamic> previousRoute) =>
-      _options.scaleBackground;
+      delegatedTransition != null;
 }
 
 /// The sheet itself, for both kinds of routes.
@@ -242,16 +251,26 @@ mixin _SheetRoute<T> on ModalRoute<T> {
   bool _isDisposed = false;
 
   // How far out the transition has the sheet, from 0 to 1.
-  double get _slide =>
-      1 -
-      (animation!.status == AnimationStatus.reverse
-              ? Curves.easeInCubic
-              : Curves.easeOutCubic)
-          .transform(animation!.value);
+  double get _slide => 1 - _curved.value;
+
+  // A transition that turns around halfway stays on its curve, or the sheet
+  // would jump.
+  late final CurvedAnimation _curved;
+
+  @override
+  void install() {
+    super.install();
+    _curved = CurvedAnimation(
+      parent: animation!,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+  }
 
   @override
   void dispose() {
     _isDisposed = true;
+    _curved.dispose();
     _position.dispose();
     super.dispose();
   }
@@ -270,7 +289,8 @@ mixin _SheetRoute<T> on ModalRoute<T> {
       navigator?.pop();
       return false;
     }
-    return true;
+    // Without a route below, the navigator would be left empty.
+    return popDisposition != RoutePopDisposition.bubble;
   }
 
   void _startLeaving() {
@@ -294,6 +314,28 @@ mixin _SheetRoute<T> on ModalRoute<T> {
     if (isActive) _comeBack();
   }
 
+  // Whether Android's back gesture is for this sheet. Not when a route around
+  // its navigator is covered, or would go back itself.
+  bool _mayFollowBack() {
+    if (!isCurrent || !popGestureEnabled) return false;
+    var context = navigator?.context;
+    while (context != null) {
+      final outer = ModalRoute.of(context);
+      if (outer == null) return true;
+      if (!outer.isCurrent || outer.popGestureEnabled) return false;
+      context = outer.navigator?.context;
+    }
+    return true;
+  }
+
+  void _goBack() {
+    if (isCurrent && _mayLeave()) {
+      _close();
+    } else {
+      _viewKey.currentState?._endBack();
+    }
+  }
+
   void _comeBack() {
     controller?.reverseDuration = reverseTransitionDuration;
     _viewKey.currentState?._comeBack();
@@ -303,8 +345,12 @@ mixin _SheetRoute<T> on ModalRoute<T> {
   Widget buildModalBarrier() => ListenableBuilder(
         listenable: Listenable.merge([animation, _position]),
         builder: (context, _) {
-          final visibility = animation!.value.clamp(0.0, 1.0) *
-              (1 - _position.value.dismissed);
+          // Heroes keep the route offstage for a frame, with an animation that
+          // is complete.
+          final visibility = offstage
+              ? 0.0
+              : animation!.value.clamp(0.0, 1.0) *
+                  (1 - _position.value.dismissed);
           final barrier = ModalBarrier(
             color: barrierColor.withValues(alpha: barrierColor.a * visibility),
             dismissible: barrierDismissible,
@@ -351,8 +397,13 @@ mixin _SheetRoute<T> on ModalRoute<T> {
               (1 - dismissed) *
               expanded;
           final top = MediaQuery.paddingOf(context).top;
+          // Behind a route that is not opaque, such as another sheet, are the
+          // pages below it, which black would hide.
+          final isOpaque = ModalRoute.of(context)?.opaque ?? true;
           return ColoredBox(
-            color: amount == 0 ? _kTransparent : const Color(0xFF000000),
+            color: amount == 0 || !isOpaque
+                ? _kTransparent
+                : const Color(0xFF000000),
             child: Transform(
               alignment: Alignment.topCenter,
               transform: Matrix4.diagonal3Values(
@@ -390,6 +441,8 @@ mixin _SheetRoute<T> on ModalRoute<T> {
           onDismissed: _close,
           onWillDismiss: _mayLeave,
           onDismissStart: _startLeaving,
+          onBackStart: _mayFollowBack,
+          onBackCommit: _goBack,
           onMove: (dismissed, expanded) =>
               _position.value = (dismissed: dismissed, expanded: expanded),
         ),

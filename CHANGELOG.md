@@ -1,7 +1,8 @@
 ## Unreleased
 
-- Added `context.showDismissibleSheet`: a modal sheet that is dragged away to close, also from a list in it. It sizes to its content, stays above the keyboard, and a swipe or a tap outside respects a `PopScope`. It can sit at any `side`, float with a `margin`, blur or scale the page behind it, and let heroes fly.
-- Added snap points for sheets (`detents`), and `DismissibleSheetController` to move and follow a sheet from code.
+- Added `context.showDismissibleSheet`: a modal sheet that is dragged away to close, also from a list in it. It sizes to its content, stays above the keyboard, and a swipe or a tap outside respects a `PopScope`. It can sit at any `side`, float with a `margin`, blur or scale the page behind it, and let heroes fly. It follows Android's back gesture.
+- Added snap points for sheets (`detents`), and `DismissibleSheetController` to move and follow a sheet from code. A mouse wheel opens a sheet before it scrolls its list. A sheet moves without animations when the device asks for that.
+- Added `DismissiblePageGesture.sheet`, which has the defaults of a sheet.
 - Added `DismissibleSheet`, a persistent sheet that is a part of the page.
 - Added `DismissibleSheetPage` and `TransparentPage` for a `Navigator` with pages, such as with `go_router`.
 - Fixed a button in the page merging into the page's own semantics node, which made it as large as the page for screen readers ([#83](https://github.com/Tkko/Flutter_dismissible_page/issues/83)). The page no longer takes a name from its content either, so set `semanticLabel` to give it one.

@@ -51,7 +51,7 @@ extension DismissibleContextExt on BuildContext {
     bool enableStretch = true,
     bool dismissKeyboardOnDrag = false,
     bool enableHeroes = false,
-    DismissiblePageGesture gesture = _kSheetGesture,
+    DismissiblePageGesture gesture = const DismissiblePageGesture.sheet(),
     DismissiblePageMotion motion = const DismissiblePageMotion(),
     Color barrierColor = _kSheetBarrierColor,
     double barrierBlur = 0,

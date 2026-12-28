@@ -215,6 +215,22 @@ void main() {
     expect(await result, 7);
   });
 
+  testWidgets('Navigator.pop does not make an entering sheet jump',
+      (tester) async {
+    final home = await _pumpHome(tester);
+    home.showDismissibleSheet<void>(builder: (_, __) => _short());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 125));
+    final before = _top(tester);
+    expect(before, inExclusiveRange(400, 450));
+    Navigator.of(home).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(_top(tester), moreOrLessEquals(before, epsilon: 5));
+    await tester.pumpAndSettle();
+    expect(find.byKey(_sheet), findsNothing);
+  });
+
   testWidgets('a PopScope blocks a swipe and a tap outside', (tester) async {
     final home = await _pumpHome(tester);
     final attempts = <bool>[];
@@ -381,6 +397,27 @@ void main() {
       expect(_top(tester), inExclusiveRange(400, 600));
       await tester.pumpAndSettle();
       expect(find.byKey(_sheet), findsNothing);
+    });
+
+    testWidgets('stays when it is the only route', (tester) async {
+      final removed = <Page<Object?>>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Navigator(
+            onDidRemovePage: removed.add,
+            pages: [DismissibleSheetPage<void>(builder: (_, __) => _short())],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final gesture = await _pull(tester, const Offset(400, 450), 140);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(_top(tester), 400);
+      await tester.tapAt(const Offset(400, 100));
+      await tester.pumpAndSettle();
+      expect(_top(tester), 400);
+      expect(removed, isEmpty);
     });
 
     testWidgets('stays when it is dismissed below another route',

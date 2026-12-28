@@ -194,6 +194,20 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
   }
 
   @override
+  void pointerScroll(double delta) {
+    final scroll = _physicalScrollDelta(delta, axisDirection);
+    final arbiter = _arbiter;
+    if (arbiter != null &&
+        arbiter.takesWheel(
+          axis == Axis.vertical ? Offset(0, scroll) : Offset(scroll, 0),
+        )) {
+      arbiter.handleWheel();
+    } else {
+      super.pointerScroll(delta);
+    }
+  }
+
+  @override
   void applyUserOffset(double delta) {
     final arbiter = _arbiter;
     if (arbiter == null ||
@@ -281,8 +295,9 @@ class _DismissiblePageScrollPosition extends ScrollPositionWithSingleContext {
       final physicalDelta = _physicalScrollDelta(beyondEdge, axisDirection);
       final offsetDelta =
           isVertical ? Offset(0, physicalDelta) : Offset(physicalDelta, 0);
-      if (arbiter.isDeltaAllowed(offsetDelta) && !arbiter.isHeldByOther(this)) {
-        arbiter.claim(this, _dragPointer);
+      if (arbiter.isDeltaAllowed(offsetDelta) &&
+          !arbiter.isHeldByOther(this) &&
+          arbiter.claim(this, _dragPointer)) {
         if (toEdge != 0) {
           _scrollByFinger(toEdge);
         }

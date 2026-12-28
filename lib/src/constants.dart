@@ -30,6 +30,11 @@ const Duration _kDismissDuration = Duration(milliseconds: 340);
 /// screen keeps its momentum instead of accelerating away from rest.
 const double _kMomentumVelocity = 400;
 
+/// How a sheet leaves when it is dismissed without a drag: the way
+/// [Navigator.pop] closes it, without a wind-up.
+const Duration _kSheetExitDuration = _transitionDuration;
+const Curve _kSheetExitCurve = Curves.easeOutCubic;
+
 const Duration _kSlowExitDuration = Duration(milliseconds: 280);
 
 /// The shortest and longest a page leaving with momentum takes, in
@@ -49,19 +54,6 @@ const double _kSpringVelocityTolerance = 5;
 
 const Duration _transitionDuration = Duration(milliseconds: 250);
 
-/// A sheet follows the finger one to one and is pulled from its list, so it has
-/// to move further than a page before it closes.
-const DismissiblePageGesture _kSheetGesture = DismissiblePageGesture(
-  dismissThresholds: {
-    DismissiblePageSide.up: 0.35,
-    DismissiblePageSide.down: 0.35,
-    DismissiblePageSide.start: 0.35,
-    DismissiblePageSide.end: 0.35,
-  },
-  flingVelocity: 700,
-  flingMinDistance: 0.05,
-);
-
 const Radius _kSheetRadius = Radius.circular(28);
 
 /// The farthest a sheet moves past its ends, in logical pixels...
@@ -73,6 +65,15 @@ const double _kStretchStiffness = 0.55;
 /// How much smaller the page behind a sheet gets, and its corners then.
 const double _kBackgroundScale = 0.08;
 const double _kBackgroundRadius = 12;
+
+/// How much narrower Android's back gesture makes a sheet, in logical pixels,
+/// and how it follows the finger. The values of Android's own sheets.
+const double _kBackGestureShrink = 48;
+const Curve _kBackGestureCurve = Cubic(0.1, 0.1, 0, 1);
+
+/// How much is left of the duration of an animation when the device asks to
+/// disable them, as in [AnimationController].
+const double _kReducedMotionFactor = 0.05;
 
 /// The same value as Material's `Colors.black54`.
 const Color _kSheetBarrierColor = Color(0x8A000000);

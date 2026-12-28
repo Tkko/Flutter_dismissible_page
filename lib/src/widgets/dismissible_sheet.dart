@@ -25,11 +25,15 @@ class DismissibleSheet extends StatelessWidget {
     this.enableDrag = true,
     this.enableStretch = true,
     this.dismissKeyboardOnDrag = false,
-    this.gesture = _kSheetGesture,
+    this.gesture = const DismissiblePageGesture.sheet(),
     this.motion = const DismissiblePageMotion(),
     this.semanticLabel,
     super.key,
-  });
+  })  : assert(
+          maxExtentFactor > 0 && maxExtentFactor <= 1,
+          'maxExtentFactor must be greater than 0.0 and at most 1.0',
+        ),
+        assert(maxWidth > 0, 'maxWidth must be greater than 0');
 
   /// Builds the content of the sheet.
   final DismissibleSheetBuilder builder;

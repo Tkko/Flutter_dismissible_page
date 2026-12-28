@@ -8,6 +8,8 @@ on:
       - 'docs/**'
       - 'LICENSE'
   workflow_dispatch:
+  # Every release, see create-release.yml.
+  workflow_call:
 
 permissions:
   contents: read
@@ -46,28 +48,33 @@ jobs:
       - name: Publish Benchmark Summary to GitHub Actions Summary
         if: always()
         run: |
-          if [ -f example/build/performance_summary.json ]; then
-            python3 -c "
-          import json
-          with open('example/build/performance_summary.json') as f:
-              data = json.load(f)
+          python3 -c "
+          import json, os
+          scenarios = []
+          for name in ('performance_summary.json', 'performance_summary_sheets.json'):
+              path = 'example/build/' + name
+              if os.path.exists(path):
+                  with open(path) as f:
+                      scenarios += json.load(f).get('scenarios', [])
 
           print('### 🚀 macOS E2E Performance Benchmark Results\n')
-          print('| Scenario | Avg Build (UI) | Worst Build (UI) | Worst Raster (GPU) | Build Budget | Raster Target | Status |')
-          print('| :--- | :---: | :---: | :---: | :---: | :---: | :---: |')
-          for s in data.get('scenarios', []):
+          print('Sheets show the median of five runs, and fail the job if all of them have jank. Pages run once, and only warn.\n')
+          print('| Scenario | Avg Build (UI) | Worst Build (UI) | Worst Raster (GPU) | Dropped Frames | Build Budget | Raster Target | Status |')
+          print('| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |')
+          for s in scenarios:
               status_raw = s.get('status', '')
               if '120fps' in status_raw:
                   status = '✅ PASS (120 FPS)'
               elif '60fps' in status_raw:
                   status = '⚡ PASS (60 FPS)'
+              elif 'WARN' in status_raw:
+                  status = '⚠️ WARN (Stalls)'
               else:
                   status = '❌ FAIL (Jank)'
               build_budget = s.get('build_budget', '< 4.00ms')
               raster_target = s.get('raster_target', '< 8.33ms (120fps)')
-              print(f\"| **{s['scenario']}** | {s['avg_build_ms']:.2f} ms | {s['worst_build_ms']:.2f} ms | {s['worst_raster_ms']:.2f} ms | {build_budget} | {raster_target} | {status} |\")
+              print(f\"| **{s['scenario']}** | {s['avg_build_ms']:.2f} ms | {s['worst_build_ms']:.2f} ms | {s['worst_raster_ms']:.2f} ms | {s.get('dropped_frame_count', '-')} | {build_budget} | {raster_target} | {status} |\")
           " >> "$GITHUB_STEP_SUMMARY"
-          fi
 
       - name: Upload Performance Artifact
         if: always()
@@ -78,4 +85,4 @@ jobs:
           path: |
             example/build/*.timeline.json
             example/build/*.timeline_summary.json
-            example/build/performance_summary.json
+            example/build/performance_summary*.json

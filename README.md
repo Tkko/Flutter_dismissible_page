@@ -31,7 +31,7 @@
 
 - Dismiss in any direction
 - Works with nested scrollables (`ListView`, `CustomScrollView`, `PageView`)
-- Modal bottom sheets that close by pulling their list
+- Modal and persistent sheets at any side, with snap points, that move by pulling their list
 - Animated border radius, background and scale
 - Tunable thresholds, flings, rebound, exit motion and haptics
 - Confirm or cancel a dismissal, or dismiss from code
@@ -137,10 +137,12 @@ final picked = await context.showDismissibleSheet<int>(
 );
 ```
 
-- It paints nothing itself: no surface, handle or header. Wrap the content in a `Material` or a `ColoredBox`. `borderRadius` clips it.
+- It paints nothing itself: no surface, handle or header. Wrap the content in a `Material` or a `ColoredBox`. `borderRadius` clips it, and its shadow. For a shadow, use `BorderRadius.zero`, which doesn't clip, and a `Material` with its own shape and elevation.
 - It is as tall as its content, up to `maxExtentFactor` (0.9) of the screen, and stays above the keyboard. For a short list, use `shrinkWrap: true` or a `Column` with `MainAxisSize.min`.
 - A swipe and a tap outside respect a `PopScope` in the sheet, like the back button, so you can ask before closing.
+- It follows Android's back gesture. Below Android 16 the app has to turn that on with `android:enableOnBackInvokedCallback="true"` in the `<application>` of its manifest.
 - Always pass the `controller`. A list that relies on the primary controller moves the sheet on Android and iOS, but not on desktop.
+- A scrollable without the `controller`, such as a multi-line `TextField`, only moves the sheet when the drag starts at its edge. Elsewhere it just scrolls.
 - With a nested `Navigator` in the sheet, the lists of two pages can use the `controller` at once. Dragging works, but `controller.offset` then throws.
 
 | Parameter | Default | What it does |
@@ -150,13 +152,14 @@ final picked = await context.showDismissibleSheet<int>(
 | `sheetController` | none | Moves the sheet from code and follows it |
 | `maxExtentFactor`, `maxWidth` | 0.9, 640 | The largest size |
 | `margin` | zero | Space around the sheet, for a floating look |
-| `enableDrag` | `true` | Whether it can be dragged. The barrier and code still close it |
+| `enableDrag` | `true` | Whether it can be dragged. The barrier and code still close it. With `detents`, the end of a list is then only visible at the largest one |
 | `enableStretch` | `true` | Whether it follows a pull a little past its largest size |
 | `dismissKeyboardOnDrag` | `false` | Closes the keyboard when a drag starts |
 | `barrierColor`, `barrierBlur` | black 54%, 0 | What covers the page behind. Both fade with the drag. A blur is slow on weak devices |
+| `barrierLabel` | none | What screen readers call the barrier. Without it, they can't tap it to close the sheet |
 | `scaleBackground` | `false` | Makes the page behind smaller, like on iOS. Flutter leaves it out over a route with its own result type, such as `MaterialPageRoute<String>` |
 | `enableHeroes` | `false` | Lets a `Hero` fly between the page and the sheet. The sheet is then a `PageRoute`, so a `RouteObserver<PageRoute>`, as in analytics packages, counts it as a page |
-| `gesture`, `motion` | | As for `DismissiblePage`. Thresholds are fractions of the sheet's size |
+| `gesture`, `motion` | | As for `DismissiblePage`. Thresholds are fractions of the sheet's size. Use `DismissiblePageGesture.sheet(...)` to change some values and keep a sheet's defaults for the others |
 
 #### Snap points
 
@@ -179,6 +182,7 @@ sheet.animateTo(const DismissibleSheetDetent.fraction(0.9));
 
 - The sheet opens at the smallest detent, or at `initialDetent`.
 - A pull up first opens it fully, and then scrolls the list. The list has to use the `controller`.
+- A mouse wheel opens it by one detent at a time, and then scrolls the list.
 - A flick moves it by one detent, and a slow release goes to the nearest one. It closes only from the smallest.
 - It is always laid out at its largest detent and moved out of the screen to show less, so a footer is only visible when it is fully open.
 - It opens fully for the keyboard, and goes back afterwards.
@@ -535,6 +539,11 @@ Screen readers can dismiss the page with their dismiss gesture unless `direction
 ## Contributing
 
 PRs are welcome. Target `main`: CI and performance benchmarks run for pull requests targeting `main`, and demo deployment runs on pushes to `main`.
+
+Two checks keep sheets smooth:
+
+- `flutter test` looks at every millisecond of a sheet's movements and fails when it jumps (`test/dismissible_sheet_motion_test.dart`).
+- `scripts/run_perf_benchmarks.sh` measures real frames in profile mode, for every pull request and before every release. Before a release, also run it with `--android` on a real phone, since a Mac hides slow frames.
 
 ---
 

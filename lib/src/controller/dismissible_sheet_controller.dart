@@ -2,8 +2,8 @@ part of '../dismissible_page.dart';
 
 /// Moves a sheet from code, and follows it.
 ///
-/// It notifies its listeners whenever the sheet moves. One controller belongs
-/// to one sheet at a time. Dispose of it when it is no longer needed.
+/// It notifies its listeners whenever the sheet moves, appears or goes away. One
+/// controller belongs to one sheet at a time. Dispose of it when it is no longer needed.
 class DismissibleSheetController extends ChangeNotifier {
   _SheetViewState? _sheet;
   bool _isDisposed = false;
@@ -36,12 +36,21 @@ class DismissibleSheetController extends ChangeNotifier {
     _sheet?._arbiter?.dismiss();
   }
 
-  void _attach(_SheetViewState sheet) => _sheet = sheet;
+  void _attach(_SheetViewState sheet) {
+    _sheet = sheet;
+    _notifyAfterFrame();
+  }
 
   // The sheet that replaces this one can attach first.
   void _detach(_SheetViewState sheet) {
-    if (_sheet == sheet) _sheet = null;
+    if (_sheet != sheet) return;
+    _sheet = null;
+    _notifyAfterFrame();
   }
+
+  // Sheets come and go while widgets are being built.
+  void _notifyAfterFrame() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => _notify());
 
   // The page that owns the controller can go before a modal sheet does.
   void _notify() {

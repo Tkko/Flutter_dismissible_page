@@ -1,5 +1,5 @@
 import 'package:dismissible_page/dismissible_page.dart';
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -274,6 +274,70 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('screen readers skip detents limited to the same size',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DismissibleSheet(
+            semanticLabel: 'Places',
+            detents: const [
+              _low,
+              DismissibleSheetDetent.pixels(5000),
+              DismissibleSheetDetent.fraction(1),
+            ],
+            builder: (_, __) =>
+                const Material(key: _sheet, child: SizedBox.expand()),
+          ),
+        ),
+      );
+      Future<void> act(SemanticsAction action) async {
+        final node = find.semantics.byLabel('Places').evaluate().single;
+        node.owner!.performAction(node.id, action);
+        await tester.pumpAndSettle();
+      }
+
+      await act(SemanticsAction.increase);
+      expect(_top(tester), 0);
+      await act(SemanticsAction.increase);
+      expect(_top(tester), 0);
+      await act(SemanticsAction.decrease);
+      expect(_top(tester), _lowTop);
+      handle.dispose();
+    });
+
+    testWidgets('a stretch lays its content out once per frame',
+        (tester) async {
+      final heights = <double>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DismissibleSheet(
+            detents: const [_half],
+            builder: (_, __) => Material(
+              key: _sheet,
+              child: LayoutBuilder(
+                builder: (_, constraints) {
+                  heights.add(constraints.maxHeight);
+                  return const SizedBox.expand();
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      final gesture =
+          await _drag(tester, const Offset(400, 400), const Offset(0, -60));
+      for (var i = 0; i < 5; i++) {
+        heights.clear();
+        await gesture.moveBy(const Offset(0, -5));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(heights, hasLength(1));
+        expect(heights.single, greaterThan(300));
+      }
+      await _release(tester, gesture);
+      expect(_rect(tester), const Rect.fromLTRB(80, 300, 720, 600));
+    });
+
     testWidgets('opens fully for the keyboard and goes back', (tester) async {
       addTearDown(tester.view.reset);
       final home = await _pumpHome(tester);
@@ -343,7 +407,123 @@ void main() {
     });
   });
 
+  group('a controller keeps the sheet from a finger that goes on', () {
+    Future<void> check(
+      WidgetTester tester,
+      Widget Function(ScrollController controller) content,
+    ) async {
+      final controller = DismissibleSheetController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DismissibleSheet(
+            detents: _all,
+            sheetController: controller,
+            builder: (_, list) => content(list),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final (detent, top) in [(_half, _halfTop), (_full, _fullTop)]) {
+        controller.animateTo(_low);
+        // A list without the sheet's controller only moves it from its top.
+        for (final list
+            in tester.stateList<ScrollableState>(find.byType(Scrollable))) {
+          list.position.jumpTo(0);
+        }
+        await tester.pumpAndSettle();
+        final gesture =
+            await _drag(tester, const Offset(400, 580), const Offset(0, -60));
+        expect(_top(tester), lessThan(_lowTop));
+        controller.animateTo(detent);
+        for (final step in [-3.0, 3.0]) {
+          for (var i = 0; i < 40; i++) {
+            await gesture.moveBy(Offset(0, step));
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+        }
+        expect(_top(tester), moreOrLessEquals(top));
+        await _release(tester, gesture);
+        expect(_top(tester), moreOrLessEquals(top));
+      }
+      // Another touch moves it again, from the top of the list.
+      for (final list
+          in tester.stateList<ScrollableState>(find.byType(Scrollable))) {
+        list.position.jumpTo(0);
+      }
+      await tester.pumpAndSettle();
+      final gesture =
+          await _drag(tester, const Offset(400, 100), const Offset(0, 100));
+      expect(_top(tester), greaterThan(_fullTop + 40));
+      await _release(tester, gesture);
+    }
+
+    testWidgets('on its content', (tester) async {
+      await check(
+        tester,
+        (_) => const Material(key: _sheet, child: SizedBox.expand()),
+      );
+    });
+
+    testWidgets('on its list', (tester) => check(tester, _list));
+
+    testWidgets('on a list with its own controller', (tester) async {
+      final own = ScrollController();
+      addTearDown(own.dispose);
+      await check(tester, (_) => _list(own));
+    });
+  });
+
   group('persistent', () {
+    for (final side in DismissiblePageSide.values) {
+      testWidgets('${side.name} does not paint beside its space',
+          (tester) async {
+        const boundary = Key('boundary');
+        await tester.pumpWidget(
+          MaterialApp(
+            home: RepaintBoundary(
+              key: boundary,
+              child: ColoredBox(
+                color: const Color(0xff0000ff),
+                child: Padding(
+                  padding: const EdgeInsets.all(150),
+                  child: DismissibleSheet(
+                    side: side,
+                    borderRadius: BorderRadius.zero,
+                    detents: const [
+                      DismissibleSheetDetent.pixels(50),
+                      DismissibleSheetDetent.fraction(1),
+                    ],
+                    builder: (_, __) =>
+                        const ColoredBox(color: Color(0xffff0000)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final image = await tester.runAsync(
+          () => tester
+              .renderObject<RenderRepaintBoundary>(find.byKey(boundary))
+              .toImage(),
+        );
+        final bytes = (await tester.runAsync(image!.toByteData))!;
+        bool isSheet(int x, int y) =>
+            bytes.getUint8((y * image.width + x) * 4) > 128;
+        // Inside and outside of the edge where the sheet is.
+        final (inside, outside) = switch (side) {
+          DismissiblePageSide.down => ((400, 440), (400, 460)),
+          DismissiblePageSide.up => ((400, 160), (400, 140)),
+          DismissiblePageSide.start => ((160, 300), (140, 300)),
+          DismissiblePageSide.end => ((640, 300), (660, 300)),
+        };
+        expect(isSheet(inside.$1, inside.$2), isTrue);
+        expect(isSheet(outside.$1, outside.$2), isFalse);
+        image.dispose();
+      });
+    }
+
     Future<({List<int> taps, List<double> dismissed})> pump(
       WidgetTester tester, {
       bool canDismiss = false,
@@ -846,6 +1026,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(_rect(tester).width, lessThan(640));
+      // The page and the barrier below the first sheet stay visible.
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is ColoredBox && widget.color == const Color(0xff000000),
+        ),
+        findsOneWidget,
+      );
       await _release(
         tester,
         await _drag(tester, const Offset(400, 450), const Offset(0, 140)),
@@ -945,6 +1133,64 @@ void main() {
       expect(heard, 200);
       await tester.pumpWidget(app(300));
       expect(heard, 300);
+    });
+
+    for (final swipe in [false, true]) {
+      testWidgets('a short one leaves by its own size, swiped: $swipe',
+          (tester) async {
+        final controller = DismissibleSheetController();
+        addTearDown(controller.dispose);
+        var dismissed = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DismissibleSheet(
+              sheetController: controller,
+              onDismissed: () => dismissed++,
+              builder: (_, __) => fixed(200),
+            ),
+          ),
+        );
+        if (swipe) {
+          final gesture = await _drag(
+            tester,
+            const Offset(400, 450),
+            const Offset(0, 140),
+          );
+          await gesture.up();
+        } else {
+          controller.dismiss();
+        }
+        var last = 0.0;
+        for (var i = 0; i < 60 && dismissed == 0; i++) {
+          await tester.pump(const Duration(milliseconds: 8));
+          last = _top(tester);
+          expect(last, lessThanOrEqualTo(600));
+        }
+        expect(last, 600);
+        await tester.pumpAndSettle();
+        expect(dismissed, 1);
+      });
+    }
+
+    testWidgets('one dragged past the edge does not come back', (tester) async {
+      var dismissed = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DismissibleSheet(
+            onDismissed: () => dismissed++,
+            builder: (_, __) => fixed(100),
+          ),
+        ),
+      );
+      final gesture =
+          await _drag(tester, const Offset(400, 510), const Offset(0, 150));
+      final top = _top(tester);
+      expect(top, greaterThan(600));
+      await gesture.up();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(_top(tester), top);
+      await tester.pumpAndSettle();
+      expect(dismissed, 1);
     });
 
     testWidgets('it is reported when dragged off-screen to the pixel',

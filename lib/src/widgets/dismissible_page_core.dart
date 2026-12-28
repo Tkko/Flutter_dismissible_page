@@ -38,6 +38,8 @@ class _DismissiblePageCore extends StatefulWidget {
     this.sheet,
     this.initialDetent,
     this.onExited,
+    this.onArbiterCreated,
+    this.namesRoute = false,
     super.key,
   });
 
@@ -73,6 +75,13 @@ class _DismissiblePageCore extends StatefulWidget {
 
   /// Called when the page has left the screen.
   final VoidCallback? onExited;
+
+  /// Called when the page is first built.
+  final ValueChanged<_DismissibleArbiter>? onArbiterCreated;
+
+  /// Whether [semanticLabel] is what screen readers announce when the route
+  /// opens.
+  final bool namesRoute;
 
   @override
   State<_DismissiblePageCore> createState() => _DismissiblePageCoreState();
@@ -146,7 +155,9 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
       ..dragRegionTest = _beganInDragRegion
       ..pointerLocator = _pointerAt
       ..isPointerDown = _pointers.containsKey
+      ..pointersDown = (() => _pointers.keys)
       ..isRouteLeaving = _isRouteLeaving;
+    widget.onArbiterCreated?.call(_arbiter);
     _attachController();
   }
 
@@ -202,9 +213,12 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
       transform: widget.transform,
       motion: widget.motion,
     );
+    final offset = _arbiter.offset;
     _arbiter
       ..updateSheet(widget.sheet)
       ..onExited = widget.onExited;
+    // The finger did not make this move, so it is not a part of its speed.
+    if (_arbiter.offset != offset) _trackedSource = null;
     if (oldWidget.enabled && !widget.enabled) {
       // Callbacks must not run mid-build, so settle the page after this frame.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -277,7 +291,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
   void _addPointer(PointerEvent event) {
     if (mounted && _pointers.isEmpty) _settleOpenDrag();
     _pointers[event.pointer] = _PagePointer(event.position);
-    if (mounted) _arbiter.handlePointerDown();
+    if (mounted) _arbiter.handlePointerDown(event.pointer);
   }
 
   // With no finger down, a drag can still be open for two reasons. The finger
@@ -344,6 +358,19 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
   }
 
   void _handlePanZoomEnd(PointerPanZoomEndEvent event) => _removePointer(event);
+
+  // A wheel over a sheet, where no list takes it: there is none, or it is too
+  // short to scroll.
+  void _handlePointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent ||
+        !_arbiter.takesWheel(event.scrollDelta)) {
+      return;
+    }
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      _arbiter.handleWheel();
+      event.respond(allowPlatformDefault: false);
+    });
+  }
 
   // The pointer of a drag that a scrollable reports at [globalPosition]. Drag
   // details do not name their pointer, so it is the one closest to there.
@@ -455,6 +482,24 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
     if (timeStamp != null) {
       _releaseTracker.addPosition(timeStamp, _arbiter.offset);
     }
+  }
+
+  // Whether a scroll by [source] moves a sheet that is not fully open. It rests
+  // like that at a smaller detent, where a list or a text field that is scrolled
+  // away from its edge just scrolls. A page only gets there by a drag.
+  bool _mayScrollSheet(
+    Object source,
+    _ScrollGesture gesture,
+    ScrollMetrics metrics,
+  ) {
+    final sheet = widget.sheet;
+    if (sheet == null || _arbiter.isDragging && _arbiter.driver == source) {
+      return true;
+    }
+    final toStart = _physicalScrollDelta(1, metrics.axisDirection);
+    final pull =
+        metrics.axis == Axis.vertical ? Offset(0, toStart) : Offset(toStart, 0);
+    return sheet.along(pull) > 0 ? gesture.beganAtStart : gesture.beganAtEnd;
   }
 
   // A reverse scroll that reaches the origin stops the page there, and the rest
@@ -581,6 +626,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
       }
 
       if (!gesture.inRegion ||
+          _arbiter.isIgnored(gesture.pointer) ||
           widget.direction == DismissiblePageDismissDirection.none ||
           _isTakenByInnerPage(scrollContext)) {
         return false;
@@ -596,7 +642,8 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
       }
 
       // If page is currently offset, consume reverse scroll back towards origin
-      if (currentCoord != 0) {
+      if (currentCoord != 0 &&
+          _mayScrollSheet(source, gesture, notification.metrics)) {
         // The list resists a drag that grabbed its bounce, and such a drag only
         // dismisses by distance, so the page follows the finger instead.
         final physicalDelta = gesture.beganInBounce
@@ -742,6 +789,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
             onPointerPanZoomStart: _handlePanZoomStart,
             onPointerPanZoomUpdate: _handlePanZoomUpdate,
             onPointerPanZoomEnd: _handlePanZoomEnd,
+            onPointerSignal: widget.sheet == null ? null : _handlePointerSignal,
             child: RawGestureDetector(
               behavior: widget.hitTestBehavior,
               gestures: <Type, GestureRecognizerFactory>{
@@ -819,23 +867,31 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
   // label when it is given one. The content keeps its own nodes, or a lone
   // button would merge into the page and become as large as it.
   Widget _annotate(Widget child) {
+    final canDrag = widget.direction != DismissiblePageDismissDirection.none;
+    Widget annotate({bool canGrow = false, bool canShrink = false}) =>
+        Semantics(
+          container: true,
+          explicitChildNodes: true,
+          label: widget.semanticLabel,
+          namesRoute:
+              widget.namesRoute && widget.semanticLabel != null ? true : null,
+          onDismiss: canDrag && (widget.sheet?.canDismiss ?? true)
+              ? _arbiter.dismiss
+              : null,
+          onIncrease: canGrow ? () => _arbiter.step(larger: true) : null,
+          onDecrease: canShrink ? () => _arbiter.step(larger: false) : null,
+          child: child,
+        );
+    if (widget.sheet == null) return annotate();
     // Without a drag, these are how a sheet gets larger or smaller. They make it
     // a stop for screen readers, which needs a name.
-    final canStep =
-        (widget.sheet?.stops.length ?? 0) > 1 && widget.semanticLabel != null;
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      label: widget.semanticLabel,
-      onDismiss: widget.direction == DismissiblePageDismissDirection.none ||
-              !(widget.sheet?.canDismiss ?? true)
-          ? null
-          : _arbiter.dismiss,
-      onIncrease:
-          canStep ? () => _arbiter.animateToStop(_arbiter.stop - 1) : null,
-      onDecrease:
-          canStep ? () => _arbiter.animateToStop(_arbiter.stop + 1) : null,
-      child: child,
+    final canStep = canDrag && widget.semanticLabel != null;
+    return ListenableBuilder(
+      listenable: _arbiter,
+      builder: (_, __) => annotate(
+        canGrow: canStep && _arbiter.canStep(larger: true),
+        canShrink: canStep && _arbiter.canStep(larger: false),
+      ),
     );
   }
 }
