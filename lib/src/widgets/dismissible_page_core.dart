@@ -711,8 +711,16 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
 
   ScrollBehavior _scrollBehavior(BuildContext context) {
     final behavior = ScrollConfiguration.of(context);
-    final motion = widget.motion.scroll;
-    if (motion is! DismissiblePageFlingScroll) return behavior;
+    final motion = switch (widget.motion.scroll) {
+      DismissiblePagePlatformScroll() => null,
+      final DismissiblePageFlingScroll fling => fling,
+      DismissiblePageAdaptiveScroll() => switch (
+            behavior.getPlatform(context)) {
+          TargetPlatform.iOS || TargetPlatform.macOS => null,
+          _ => const DismissiblePageFlingScroll(),
+        },
+    };
+    if (motion == null) return behavior;
     final platform = behavior.getScrollPhysics(context);
     if (_scrollPhysics?.motion != motion ||
         _scrollPhysics?.parent.runtimeType != platform.runtimeType) {

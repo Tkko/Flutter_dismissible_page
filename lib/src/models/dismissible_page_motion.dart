@@ -168,6 +168,12 @@ final class DismissiblePageCurveExit extends DismissiblePageExit {
 sealed class DismissiblePageScrollMotion {
   const DismissiblePageScrollMotion();
 
+  /// Feels at home on every platform: [DismissiblePageScrollMotion.platform] on
+  /// iOS and macOS, where lists fling far and bounce already, and
+  /// [DismissiblePageScrollMotion.fling] on the others.
+  const factory DismissiblePageScrollMotion.adaptive() =
+      DismissiblePageAdaptiveScroll;
+
   /// A fling goes far and then stops, and bounces at the edges, on every
   /// platform. iOS slows down early and creeps on for seconds instead, and
   /// Android doesn't bounce.
@@ -182,6 +188,19 @@ sealed class DismissiblePageScrollMotion {
   /// Lists scroll as in the rest of the app.
   const factory DismissiblePageScrollMotion.platform() =
       DismissiblePagePlatformScroll;
+}
+
+/// A [DismissiblePageScrollMotion] that depends on the platform.
+final class DismissiblePageAdaptiveScroll extends DismissiblePageScrollMotion {
+  /// Creates a scroll motion that suits the platform.
+  const DismissiblePageAdaptiveScroll();
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) || other is DismissiblePageAdaptiveScroll;
+
+  @override
+  int get hashCode => (DismissiblePageAdaptiveScroll).hashCode;
 }
 
 /// A [DismissiblePageScrollMotion] that is the same on every platform.
@@ -235,7 +254,7 @@ final class DismissiblePageMotion {
   const DismissiblePageMotion({
     this.rebound = const DismissiblePageRebound.spring(),
     this.exit = const DismissiblePageExit.momentum(),
-    this.scroll = const DismissiblePageScrollMotion.fling(),
+    this.scroll = const DismissiblePageScrollMotion.adaptive(),
     this.continueOnDismiss = false,
     this.thresholdHaptics = false,
   });
@@ -251,7 +270,7 @@ final class DismissiblePageMotion {
       dampingRatio: 0.8,
     ),
     this.exit = const DismissiblePageExit.momentum(),
-    this.scroll = const DismissiblePageScrollMotion.fling(),
+    this.scroll = const DismissiblePageScrollMotion.adaptive(),
     this.thresholdHaptics = false,
   }) : continueOnDismiss = true;
 

@@ -50,13 +50,36 @@ void main() {
   const platform =
       DismissiblePageMotion(scroll: DismissiblePageScrollMotion.platform());
 
+  const always =
+      DismissiblePageMotion(scroll: DismissiblePageScrollMotion.fling());
+
+  testWidgets(
+    'by default, lists on iOS and macOS move like those of the platform',
+    (tester) async {
+      Future<({double end, double lowest, int time})> run(
+        DismissiblePageMotion motion,
+      ) async {
+        await tester.pumpWidget(const SizedBox());
+        final position = await pumpPage(tester, motion: motion);
+        position.jumpTo(300);
+        return fling(tester, 100, 4000);
+      }
+
+      expect(await run(const DismissiblePageMotion()), await run(platform));
+      expect(await run(always), isNot(await run(platform)));
+    },
+    variant: const TargetPlatformVariant(
+      {TargetPlatform.iOS, TargetPlatform.macOS},
+    ),
+  );
+
   testWidgets(
     'a fling goes further than that of the platform, and stops within 3 s',
     (tester) async {
       await pumpPage(tester, motion: platform);
       final before = await fling(tester, -200, 4000);
       await tester.pumpWidget(const SizedBox());
-      await pumpPage(tester);
+      await pumpPage(tester, motion: always);
       final after = await fling(tester, -200, 4000);
       expect(after.end, greaterThan(before.end * 1.1));
       expect(after.time, lessThan(3000));
@@ -102,9 +125,58 @@ void main() {
     expect((await fling(tester, 100, 4000)).lowest, 0);
   });
 
+  for (final (name, distance, end) in [
+    ('last', -100.0, 440.0),
+    ('first', 100.0, 0.0),
+  ]) {
+    testWidgets(
+      'a wheel that is flung past its $name item settles there',
+      (tester) async {
+        final wheel = FixedExtentScrollController(initialItem: 5);
+        addTearDown(wheel.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DismissibleSheet(
+              motion: const DismissiblePageMotion.sheet(
+                scroll: DismissiblePageScrollMotion.fling(),
+              ),
+              builder: (_, __) => SizedBox(
+                height: 300,
+                child: ListWheelScrollView(
+                  controller: wheel,
+                  itemExtent: 40,
+                  physics: const FixedExtentScrollPhysics(),
+                  children: [for (var i = 0; i < 12; i++) Text('$i')],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.fling(
+          find.byType(ListWheelScrollView),
+          Offset(0, distance),
+          4000,
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(wheel.offset, moreOrLessEquals(end, epsilon: 0.5));
+      },
+      variant: const TargetPlatformVariant(
+        {TargetPlatform.android, TargetPlatform.iOS},
+      ),
+    );
+  }
+
   test('has value equality and validates its values', () {
     expect(
       const DismissiblePageMotion(),
+      const DismissiblePageMotion(
+        scroll: DismissiblePageScrollMotion.adaptive(),
+      ),
+    );
+    expect(
+      always,
       const DismissiblePageMotion(
         scroll: DismissiblePageScrollMotion.fling(friction: 0.011),
       ),

@@ -14,10 +14,13 @@ class _FlingScrollPhysics extends ScrollPhysics {
   _FlingScrollPhysics applyTo(ScrollPhysics? ancestor) =>
       _FlingScrollPhysics(motion, parent: buildParent(ancestor));
 
+  // Just above critical damping. Wheels ask where a fling ends at an infinite
+  // time, for which Flutter's critically damped spring has no number.
   @override
   SpringDescription get spring => SpringDescription.withDampingRatio(
         mass: 0.5,
         stiffness: motion.bounceStiffness,
+        ratio: 1.01,
       );
 
   @override
