@@ -84,13 +84,13 @@ This release adds sheets: modal ones, persistent ones, and sheets that become a 
 
 ## 2.0.0
 
-See the [Migration](README.md#migration) section of the README for upgrade steps.
-
 ### Breaking Changes
 - Require `child` on `DismissiblePage` and move builder content to `DismissiblePage.builder`.
 - Rename `DismissiblePageDismissDirection.multi` to `DismissiblePageDismissDirection.all`. `direction` now defaults to `all` (was `vertical`); pass `direction: DismissiblePageDismissDirection.vertical` to keep the previous behavior.
 - Rename `overallDragValue` to `progress` in `DismissiblePageDragUpdateDetails` (including `toMap()`).
 - Key `dismissThresholds` by directional destination sides (`DismissiblePageSide.up`, `down`, `start`, `end`) instead of directions. Missing sides default to `0.18` of the page dimension.
+  - Expand a vertical threshold into `up` and `down`, a horizontal one into `start` and `end`, and `multi` into all four. Map `startToEnd` to `end`, and `endToStart` to `start`.
+  - Values now measure how far the page moved, not the visual progress. To keep an old distance, multiply its value by the old `maxTransformValue`. The old default was `0.15 * 0.4 = 0.06`.
 - Group `dragSensitivity`, `minScale` and `maxTransformValue` into `transform: DismissiblePageTransform`, and `dismissThresholds` into `gesture: DismissiblePageGesture`. The range checks live in these classes.
 - Remove `reverseDuration`; use `DismissiblePageRebound.curve(duration: ...)`.
 - Remove `GlobalKeyExtension.globalPaintBounds`.
@@ -105,7 +105,7 @@ See the [Migration](README.md#migration) section of the README for upgrade steps
 - **`DismissiblePageGesture`**: Decides what counts as a dismissing drag: `dismissThresholds`, `flingVelocity` and `flingMinDistance` (how fast, and from how far, a fling dismisses the page), and `cancelVelocity` (default 300, how little speed back towards the origin cancels a release that is past the threshold, so cancelling needs only a hint while dismissing needs intent).
 - **`DismissiblePageGesture.lockAxis`**: With `DismissiblePageDismissDirection.all`, a drag sticks to the axis it started along.
 - **`DismissiblePageGesture.dragRegion`**: Limit where a drag may start (`.edge`, `.custom`), for example a top strip only. Each finger is judged on its own, trackpad gestures included, and a page that is displaced by a drag or rebound is hit where it is seen.
-- **`DismissiblePageMotion`**: New `motion` parameter that tunes released drags. `rebound` picks `DismissiblePageRebound.spring()` (default, seeded with the release velocity), `.bouncy()` or `.curve(curve:, duration:)`. `continueOnDismiss` keeps the page moving off-screen from the finger while `onDismissed` runs, and `thresholdHaptics` fires a light haptic when the dismiss threshold is crossed (Android needs the `VIBRATE` permission in its manifest, see the README).
+- **`DismissiblePageMotion`**: New `motion` parameter that tunes released drags. `rebound` picks `DismissiblePageRebound.spring()` (default, seeded with the release velocity), `.bouncy()` or `.curve(curve:, duration:)`. `continueOnDismiss` keeps the page moving off-screen from the finger while `onDismissed` runs, and `thresholdHaptics` fires a light haptic when the dismiss threshold is crossed (Android needs the `VIBRATE` permission in its manifest).
 - **`DismissiblePageExit`**: `motion.exit` chooses how the page leaves the screen: `.momentum()` (default) carries the release velocity, and `.curve(curve, duration)` always leaves along that curve and duration. It applies to a swipe exit (with `continueOnDismiss`) and to `DismissiblePage.dismiss`. `DismissiblePageRebound` and `DismissiblePageExit` are sealed classes, so a `switch` over their variants is exhaustive.
 - **`DismissiblePage.dismiss(context, {side})`**: Dismiss from code with the same motion as a swipe. The page winds up slightly, then accelerates off-screen towards `side` (by default the side `direction` dismisses towards) while `onDismissed` runs, so close buttons no longer only fade.
 - **`DismissiblePageDragUpdateDetails.willDismiss`**: True while letting go would dismiss by distance, for "release to close" hints.
