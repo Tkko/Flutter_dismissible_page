@@ -21,9 +21,9 @@ final demoPhotos = <DemoPhoto>[
     'Forest path',
     'Black Forest',
   ),
-  const DemoPhoto('pizza_board', 'Spiced bowl', 'Marrakesh'),
+  const DemoPhoto('pizza_board', 'Pizza board', 'Marrakesh'),
   const DemoPhoto('misty_ridge', 'Misty ridge', 'Lofoten'),
-  const DemoPhoto('pancakes', 'Ramen night', 'Osaka'),
+  const DemoPhoto('pancakes', 'Pancake stack', 'Osaka'),
 ];
 
 const _boats = DemoPhoto('boats', 'Rowing out', 'Braies');
@@ -334,16 +334,16 @@ final demoStories = <DemoStory>[
   ),
   DemoStory(
     category: 'FOOD',
-    title: 'Night market, slow food',
-    subtitle: 'Where Osaka eats after midnight',
+    title: 'Slow mornings, tall stacks',
+    subtitle: 'Where Osaka goes for pancakes',
     photo: demoPhotos[7],
     paragraphs: const [
-      'The best bowl in the city is served at 1 a.m. from a counter with six '
-          'stools and a line that never gets shorter.',
-      'Nobody rushes you. The broth has simmered since the morning, and the '
-          'cook knows exactly how long each noodle needs.',
-      'Order the house special, finish the broth, and walk home through the '
-          'quiet streets.',
+      'The best pancakes in the city are served at 8 a.m. from a counter with '
+          'six stools and a line that never gets shorter.',
+      'Nobody rushes you. The batter has rested since the night before, and '
+          'the cook knows exactly how long each side needs.',
+      'Order the house stack, pour the syrup slowly, and walk home through '
+          'the quiet streets.',
     ],
   ),
   DemoStory(
