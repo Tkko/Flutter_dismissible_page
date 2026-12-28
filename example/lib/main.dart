@@ -8,7 +8,7 @@ void main() => runApp(const MaterialApp(home: SimpleExample()));
 class SimpleExample extends StatelessWidget {
   const SimpleExample({super.key});
 
-  static const imagePath = 'assets/images/home_1.png';
+  static const imagePath = 'assets/images/home_1.webp';
 
   Future<void> _openSheet(BuildContext context) async {
     final picked = await context.showDismissibleSheet<int>(
