@@ -896,7 +896,9 @@ class _DismissibleArbiter extends ChangeNotifier {
     if (!_isDragging) return;
     _isDragging = false;
     _lockedAxis = null;
-    if (isAwayFromRest) animateToRest();
+    // A pop cancels the pointers. Going back would then work against the
+    // transition that takes the page away.
+    if (isAwayFromRest && !(isRouteLeaving?.call() ?? false)) animateToRest();
     _afterBuild(_fireDragCancel);
     _notifyDragEnded();
   }
@@ -1011,6 +1013,11 @@ class _DismissibleArbiter extends ChangeNotifier {
 
   // How a page that is released at [velocity] leaves.
   ({Duration duration, Curve curve}) _exitFor(double velocity) {
+    // The finger already took it off-screen, so its route has nothing to wait
+    // for.
+    if (_dragExitTarget == _dragOffset) {
+      return (duration: Duration.zero, curve: Curves.linear);
+    }
     final exit = motion.exit;
     if (exit is DismissiblePageCurveExit) {
       return (duration: exit.duration, curve: exit.curve);

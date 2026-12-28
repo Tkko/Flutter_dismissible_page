@@ -136,6 +136,111 @@ void main() {
     }
   });
 
+  for (final distance in [60.0, 150.0, 250.0]) {
+    testWidgets('a pop during a drag of $distance does not bring the sheet up',
+        (tester) async {
+      final home = await _pumpHome(tester);
+      home.showDismissibleSheet<void>(
+        builder: (_, __) =>
+            const Material(key: _sheet, child: SizedBox(height: 300)),
+      );
+      await tester.pumpAndSettle();
+      final gesture = await tester.startGesture(const Offset(400, 320));
+      for (var i = 0; i < 10; i++) {
+        await gesture.moveBy(Offset(0, distance / 10));
+        await tester.pump(_frame);
+      }
+      var last = _visible(tester);
+      expect(last, lessThan(300));
+
+      Navigator.of(home).pop();
+      await tester.pump();
+      for (var i = 0; i < 60 && _finder.evaluate().isNotEmpty; i++) {
+        expect(_visible(tester), lessThanOrEqualTo(last + 0.01));
+        last = _visible(tester);
+        await tester.pump(_frame);
+      }
+      expect(_finder, findsNothing);
+      await gesture.up();
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a sheet released off-screen goes at once', (tester) async {
+    final home = await _pumpHome(tester);
+    var isClosed = false;
+    home
+        .showDismissibleSheet<void>(
+          builder: (_, __) =>
+              const Material(key: _sheet, child: SizedBox(height: 150)),
+        )
+        .then((_) => isClosed = true);
+    await tester.pumpAndSettle();
+    final gesture = await tester.startGesture(const Offset(400, 460));
+    for (var i = 0; i < 20; i++) {
+      await gesture.moveBy(const Offset(0, 10));
+      await tester.pump(_frame);
+    }
+    expect(_visible(tester), lessThan(0));
+
+    await gesture.up();
+    await tester.pump();
+    await tester.pump();
+    expect(_finder, findsNothing);
+    expect(isClosed, isTrue);
+    expect(find.text('Home').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final side in DismissiblePageSide.values) {
+    testWidgets('a persistent sheet that left has no semantics, side: $side',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      final controller = DismissibleSheetController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Stack(
+              children: [
+                DismissibleSheet(
+                  onDismissed: () {},
+                  side: side,
+                  sheetController: controller,
+                  semanticLabel: 'Sheet',
+                  detents: const [_low],
+                  builder: (_, controller) => Material(
+                    child: ListView(
+                      controller: controller,
+                      children: [
+                        TextButton(
+                          onPressed: () {},
+                          child: const Text('Inside'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.semantics.byLabel('Inside'), findsOne);
+
+      controller.dismiss();
+      await tester.pumpAndSettle();
+      expect(find.semantics.byLabel('Inside'), findsNothing);
+      expect(find.semantics.byLabel('Sheet'), findsNothing);
+
+      controller.animateTo(_low);
+      await tester.pumpAndSettle();
+      expect(find.semantics.byLabel('Inside'), findsOne);
+      handle.dispose();
+    });
+  }
+
   testWidgets('a persistent sheet that left cannot be focused until it is back',
       (tester) async {
     final controller = DismissibleSheetController();
