@@ -82,11 +82,12 @@ class DismissibleSheetPage<T> extends Page<T> {
   final double maxExtentFactor;
 
   /// The widest the sheet can get, without its [margin]. A bottom or top sheet
-  /// is centered on a wider screen. The [detents] of a side sheet ignore it.
+  /// is centered on a wider screen. The [detents] of a side sheet ignore it, and
+  /// so does [DismissibleSheetDetent.fullPage].
   final double maxWidth;
 
   /// The corners the sheet is clipped to, or null for round corners on the
-  /// side that faces the screen.
+  /// side that faces the screen. [DismissibleSheetDetent.fullPage] has none.
   ///
   /// The clip also cuts off a shadow of the content. [BorderRadius.zero] does
   /// not clip, so that a `Material` with a shape and an elevation of its own
@@ -104,7 +105,7 @@ class DismissibleSheetPage<T> extends Page<T> {
   final bool enableDrag;
 
   /// Whether the sheet follows a drag a little past its largest size, and gets
-  /// larger with it.
+  /// larger with it. A sheet with [DismissibleSheetDetent.fullPage] does not.
   final bool enableStretch;
 
   /// Whether the keyboard closes when the sheet starts to move with a drag.

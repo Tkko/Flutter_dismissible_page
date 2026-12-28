@@ -3,7 +3,8 @@ part of '../dismissible_page.dart';
 /// A size at which a sheet can rest.
 ///
 /// It is the height of a bottom or top sheet, and the width of a side sheet. A
-/// detent that is larger than the space for the sheet is limited to it.
+/// detent that is larger than the space for the sheet is limited to it. Only
+/// [DismissibleSheetDetent.fullPage] also covers the status bar.
 @immutable
 sealed class DismissibleSheetDetent {
   const DismissibleSheetDetent();
@@ -15,6 +16,15 @@ sealed class DismissibleSheetDetent {
   /// Rests at a fraction of the space, from 0.0 to 1.0.
   const factory DismissibleSheetDetent.fraction(double fraction) =
       DismissibleSheetFractionDetent;
+
+  /// Rests as a page that covers all of the space, also the status bar.
+  ///
+  /// On the way there the sheet loses its corners, and one that is limited by
+  /// its `maxWidth` gets as wide as the space. What it covers of the status bar
+  /// is added to [MediaQueryData.padding], so an app bar or a [SafeArea] in it
+  /// stays clear of it. A `margin` stays around the page.
+  const factory DismissibleSheetDetent.fullPage() =
+      DismissibleSheetFullPageDetent;
 
   double _resolve(double space);
 }
@@ -62,6 +72,21 @@ final class DismissibleSheetFractionDetent extends DismissibleSheetDetent {
   int get hashCode => Object.hash(DismissibleSheetFractionDetent, fraction);
 }
 
+/// A [DismissibleSheetDetent] that covers all of the space.
+final class DismissibleSheetFullPageDetent extends DismissibleSheetDetent {
+  /// Creates a detent that turns the sheet into a page.
+  const DismissibleSheetFullPageDetent();
+
+  @override
+  double _resolve(double space) => double.infinity;
+
+  @override
+  bool operator ==(Object other) => other is DismissibleSheetFullPageDetent;
+
+  @override
+  int get hashCode => (DismissibleSheetFullPageDetent).hashCode;
+}
+
 /// One place where a sheet rests: how far it is moved from fully open.
 typedef _SheetStop = ({double offset, DismissibleSheetDetent? detent});
 
@@ -77,12 +102,14 @@ class _SheetStops {
     required this.stops,
     required this.canDismiss,
     required this.canStretch,
+    this.inset = 0,
   });
 
   /// The direction in which the sheet leaves, as a unit vector on the screen.
   final Offset toward;
 
-  /// How large the sheet can be here at most.
+  /// How much room there is up to the edge that the sheet is at. It changes when
+  /// that edge moves, as with the keyboard, and not with the detents.
   final double space;
 
   /// How large the sheet is when it is fully open, with its margin at the edge.
@@ -98,7 +125,23 @@ class _SheetStops {
   /// Whether the sheet can be pulled a little past fully open.
   final bool canStretch;
 
+  /// How much narrower than its layout the sheet is on its left and right, until
+  /// it gets from [nextOffset] to a full page.
+  final double inset;
+
   double get lowest => stops.last.offset;
+
+  /// The offset of the largest stop that is not fully open, or infinity.
+  double get nextOffset {
+    for (final stop in stops) {
+      if (stop.offset > 0) return stop.offset;
+    }
+    return double.infinity;
+  }
+
+  /// The [inset] of a sheet that is moved to [position].
+  double insetAt(double position) =>
+      inset * (position / nextOffset).clamp(0.0, 1.0);
 
   double along(Offset offset) => offset.dx * toward.dx + offset.dy * toward.dy;
 
@@ -161,6 +204,7 @@ class _SheetStops {
       extent == other.extent &&
       canDismiss == other.canDismiss &&
       canStretch == other.canStretch &&
+      inset == other.inset &&
       listEquals(stops, other.stops);
 
   @override
@@ -170,6 +214,7 @@ class _SheetStops {
         extent,
         canDismiss,
         canStretch,
+        inset,
         Object.hashAll(stops),
       );
 }

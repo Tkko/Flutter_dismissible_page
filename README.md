@@ -151,16 +151,41 @@ final picked = await context.showDismissibleSheet<int>(
 | `side` | `down` | Where the sheet is: `down`, `up`, `start` or `end` (these two follow the text direction) |
 | `detents`, `initialDetent` | none | Sizes at which the sheet rests, see below |
 | `sheetController` | none | Moves the sheet from code and follows it |
-| `maxExtentFactor`, `maxWidth` | 0.9, 640 | The largest size |
+| `maxExtentFactor`, `maxWidth` | 0.9, 640 | The largest size. A full page ignores both |
 | `margin` | zero | Space around the sheet, for a floating look |
 | `enableDrag` | `true` | Whether it can be dragged. The barrier and code still close it. With `detents`, what a small one hides is then added to `MediaQuery.padding`, so a list without a `padding` of its own can still show its end |
-| `enableStretch` | `true` | Whether it follows a pull a little past its largest size |
+| `enableStretch` | `true` | Whether it follows a pull a little past its largest size. A sheet with a full page doesn't |
 | `dismissKeyboardOnDrag` | `false` | Closes the keyboard when a drag starts |
 | `barrierColor`, `barrierBlur` | black 54%, 0 | What covers the page behind. Both fade with the drag. A blur is slow on weak devices |
 | `barrierLabel` | none | What screen readers call the barrier. Without it, they can't tap it to close the sheet |
 | `scaleBackground` | `false` | Makes the page behind smaller, like on iOS. Flutter leaves it out over a route with its own result type, such as `MaterialPageRoute<String>` |
 | `enableHeroes` | `false` | Lets a `Hero` fly between the page and the sheet. The sheet is then a `PageRoute`, so a `RouteObserver<PageRoute>`, as in analytics packages, counts it as a page |
 | `gesture`, `motion` | | As for `DismissiblePage`. Thresholds are fractions of the sheet's size. Use `DismissiblePageGesture.sheet(...)` to change some values and keep a sheet's defaults for the others |
+
+#### Growing with its content
+
+A sheet without `detents` follows the size of its content. Put an `AnimatedSize` in it to animate that, for example when items are added:
+
+```dart
+context.showDismissibleSheet<void>(
+  builder: (context, controller) => Material(
+    child: AnimatedSize(
+      duration: const Duration(milliseconds: 300),
+      alignment: Alignment.topCenter,
+      child: ValueListenableBuilder(
+        valueListenable: items,
+        builder: (context, items, _) => ListView(
+          controller: controller,
+          shrinkWrap: true,
+          children: [for (final item in items) ListTile(title: Text(item))],
+        ),
+      ),
+    ),
+  ),
+);
+```
+
+It grows up to `maxExtentFactor`, and the list scrolls from there. Keep the `Material` outside, so that it covers the whole sheet during the animation.
 
 #### Snap points
 
@@ -190,6 +215,31 @@ sheet.animateTo(const DismissibleSheetDetent.fraction(0.9));
 - It opens fully for the keyboard, and goes back afterwards.
 - Set a `semanticLabel`, so that screen readers can step through the detents.
 - The controller is a `Listenable` with `detent`, `extent` (visible pixels), `animateTo` and `dismiss`. Dispose of it yourself.
+
+#### From a sheet to a page
+
+`DismissibleSheetDetent.fullPage()` covers the whole screen, also the status bar. The sheet opens small and becomes a page when it is pulled up:
+
+```dart
+context.showDismissibleSheet<void>(
+  detents: const [
+    DismissibleSheetDetent.fraction(0.4),
+    DismissibleSheetDetent.fullPage(),
+  ],
+  builder: (context, controller) => Material(
+    child: SafeArea(
+      bottom: false,
+      child: Places(controller: controller),
+    ),
+  ),
+);
+```
+
+- On the way it loses its corners, and on a wide screen it grows from `maxWidth` to the full width.
+- What it covers of the status bar is added to `MediaQuery.padding`, so an `AppBar` or a `SafeArea` moves its content down just in time.
+- It stays the same route, so its state and scroll position are kept. A pull down from the top of the list makes it a sheet again.
+- A `margin` stays around the page.
+- Detents have fixed sizes, so such a sheet can't start at the size of its content.
 
 #### Persistent sheets
 

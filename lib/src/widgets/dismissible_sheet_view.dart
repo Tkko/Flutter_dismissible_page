@@ -196,8 +196,11 @@ class _SheetViewState extends State<_SheetView>
   // How far the sheet is moved out by its drag.
   double get _position {
     final arbiter = _arbiter;
-    return arbiter?._sheet?.along(arbiter.offset) ?? 0;
+    return arbiter == null ? 0 : _positionOf(arbiter);
   }
+
+  static double _positionOf(_DismissibleArbiter arbiter) =>
+      arbiter._sheet?.along(arbiter.offset) ?? 0;
 
   double get _visibleExtent => max(0, _extent - _edgeMargin - _position);
 
@@ -381,27 +384,49 @@ class _SheetViewState extends State<_SheetView>
             : isLeft
                 ? safe.right
                 : safe.left;
+    // A full page only covers what the margin there does not keep clear.
+    final oppositeMargin = toward.dy > 0
+        ? margin.top
+        : toward.dy < 0
+            ? margin.bottom
+            : isLeft
+                ? margin.right
+                : margin.left;
     final space =
         options.isVertical ? constraints.maxHeight : constraints.maxWidth;
-    final available = max(
+    final detents = options.detents;
+    final hasFullPage =
+        detents?.any((detent) => detent is DismissibleSheetFullPageDetent) ??
+            false;
+    final whole = max(
       0.0,
-      space -
-          opposite -
-          (options.isVertical ? around.vertical : around.horizontal),
+      space - (options.isVertical ? around.vertical : around.horizontal),
     );
-    final cross = max(
+    final available = max(0.0, whole - opposite);
+    final wholeCross = max(
       0.0,
       options.isVertical
-          ? min(options.maxWidth, constraints.maxWidth - around.horizontal)
+          ? constraints.maxWidth - around.horizontal
           : constraints.maxHeight - around.vertical,
     );
+    final limitedCross =
+        options.isVertical ? min(options.maxWidth, wholeCross) : wholeCross;
+    // One that becomes a page is laid out as wide as that. Its content is
+    // narrower until then, see [_SheetStops.inset].
+    final cross = hasFullPage ? wholeCross : limitedCross;
 
-    final detents = options.detents;
     final extents = <({double extent, DismissibleSheetDetent? detent})>[
       if (detents != null)
         for (final detent in detents)
           (
-            extent: min(detent._resolve(space), max(0, available - edge)),
+            extent: min(
+              detent._resolve(space),
+              max(
+                0,
+                (detent is DismissibleSheetFullPageDetent ? whole : available) -
+                    edge,
+              ),
+            ),
             detent: detent,
           ),
     ]..sort((a, b) => b.extent.compareTo(a.extent));
@@ -419,10 +444,12 @@ class _SheetViewState extends State<_SheetView>
 
     final stops = _SheetStops(
       toward: toward,
-      space: available,
+      space: whole,
       extent: smallest,
       canDismiss: options.canDismiss,
-      canStretch: options.enableStretch,
+      // A page has no room above it to be pulled into.
+      canStretch: options.enableStretch && !hasFullPage,
+      inset: (cross - limitedCross) / 2,
       stops: extents.isEmpty
           ? const [_noStop]
           : [
@@ -493,7 +520,12 @@ class _SheetViewState extends State<_SheetView>
           right: toward.dx > 0 ? edge : 0,
           bottom: toward.dy > 0 ? edge : 0,
         ),
-        child: _content(controller, toward, canGrow: edge == 0),
+        child: _content(
+          controller,
+          toward,
+          canGrow: edge == 0,
+          covered: hasFullPage ? max(0, opposite - oppositeMargin) : null,
+        ),
       ),
     );
 
@@ -545,15 +577,22 @@ class _SheetViewState extends State<_SheetView>
   }
 
   // Without a drag, the user can't open a sheet to see what a small detent
-  // hides. That part counts as unsafe, so that a list ends above it.
+  // hides. That part counts as unsafe, so that a list ends above it. So does
+  // what a full page covers of the status bar.
   //
   // It follows every frame of an animation on purpose, although that lays out
   // what uses the padding again: a button in a [SafeArea] moves along with the
   // edge, where a single change would make it jump.
-  Widget _padHidden(Offset toward, Widget child) {
-    if (widget.options.enableDrag || widget.options.detents == null) {
-      return child;
-    }
+  Widget _padUnsafe(Offset toward, double? coverable, Widget child) {
+    final options = widget.options;
+    final padsHidden = !options.enableDrag && options.detents != null;
+    if (!padsHidden && coverable == null) return child;
+    // The hidden part is on the side it leaves to, and the covered one opposite.
+    double pad(double away, double hidden, double covered) => away < 0
+        ? hidden
+        : away > 0
+            ? covered
+            : 0;
     return Builder(
       builder: (context) {
         final arbiter =
@@ -562,15 +601,18 @@ class _SheetViewState extends State<_SheetView>
         return ListenableBuilder(
           listenable: arbiter,
           builder: (context, child) {
-            final hidden = arbiter.hiddenExtent;
+            final hidden = padsHidden ? arbiter.hiddenExtent : 0.0;
+            final covered = coverable == null
+                ? 0.0
+                : (coverable - _positionOf(arbiter)).clamp(0.0, coverable);
             return MediaQuery(
               data: media.copyWith(
                 padding: media.padding +
                     EdgeInsets.fromLTRB(
-                      toward.dx < 0 ? hidden : 0,
-                      toward.dy < 0 ? hidden : 0,
-                      toward.dx > 0 ? hidden : 0,
-                      toward.dy > 0 ? hidden : 0,
+                      pad(toward.dx, hidden, covered),
+                      pad(toward.dy, hidden, covered),
+                      pad(-toward.dx, hidden, covered),
+                      pad(-toward.dy, hidden, covered),
                     ),
               ),
               child: child!,
@@ -586,6 +628,9 @@ class _SheetViewState extends State<_SheetView>
     DismissiblePageScrollController controller,
     Offset toward, {
     required bool canGrow,
+    // How much a full page covers of what is on the opposite side of the screen,
+    // or null for a sheet that never is one.
+    required double? covered,
   }) {
     final radius = widget.options.borderRadius ??
         switch (widget.options.side) {
@@ -598,43 +643,73 @@ class _SheetViewState extends State<_SheetView>
           DismissiblePageSide.end =>
             const BorderRadiusDirectional.horizontal(start: _kSheetRadius),
         };
-    return Builder(
-      builder: (context) => _SheetStretch(
-        arbiter:
-            context.getInheritedWidgetOfExactType<_DismissibleScope>()!.arbiter,
-        // A floating sheet has a gap at the edge anyway.
-        toward: canGrow ? toward : null,
-        child: ClipRRect(
-          borderRadius: radius,
-          // Without corners a clip would only cut off the content's shadow.
-          clipBehavior: radius.resolve(TextDirection.ltr) == BorderRadius.zero
-              ? Clip.none
-              : Clip.antiAlias,
-          // Gaps in the content belong to the sheet, not to what is behind it.
-          child: Listener(
-            behavior: HitTestBehavior.opaque,
-            child: Focus(
-              focusNode: _focusNode,
-              includeSemantics: false,
-              onFocusChange: (_) => _followKeyboard(),
-              child: NotificationListener<NavigationNotification>(
-                onNotification: (notification) {
-                  _canContentPop = notification.canHandlePop;
-                  return false;
-                },
-                child: _padHidden(
-                  toward,
-                  Builder(
-                    key: _contentKey,
-                    builder: (context) =>
-                        widget.options.builder(context, controller),
-                  ),
-                ),
-              ),
+    // Gaps in the content belong to the sheet, not to what is behind it.
+    final content = Listener(
+      behavior: HitTestBehavior.opaque,
+      child: Focus(
+        focusNode: _focusNode,
+        includeSemantics: false,
+        onFocusChange: (_) => _followKeyboard(),
+        child: NotificationListener<NavigationNotification>(
+          onNotification: (notification) {
+            _canContentPop = notification.canHandlePop;
+            return false;
+          },
+          child: _padUnsafe(
+            toward,
+            covered,
+            Builder(
+              key: _contentKey,
+              builder: (context) => widget.options.builder(context, controller),
             ),
           ),
         ),
       ),
+    );
+
+    return Builder(
+      builder: (context) {
+        final arbiter =
+            context.getInheritedWidgetOfExactType<_DismissibleScope>()!.arbiter;
+        Widget surface(BorderRadiusGeometry corners, Widget child) =>
+            _SheetStretch(
+              arbiter: arbiter,
+              // A floating sheet has a gap at the edge anyway.
+              toward: canGrow ? toward : null,
+              child: ClipRRect(
+                borderRadius: corners,
+                // Without corners a clip would only cut off the content's
+                // shadow.
+                clipBehavior:
+                    radius.resolve(TextDirection.ltr) == BorderRadius.zero
+                        ? Clip.none
+                        : Clip.antiAlias,
+                child: child,
+              ),
+            );
+        if (covered == null) return surface(radius, content);
+        return ListenableBuilder(
+          listenable: arbiter,
+          builder: (context, child) {
+            final position = max(0.0, _positionOf(arbiter));
+            // Without a smaller detent it is always a page, and only gets its
+            // corners back while it is dragged away.
+            final near = min(
+              arbiter._sheet!.nextOffset,
+              max(covered, _kFullPageDistance),
+            );
+            return surface(
+              BorderRadiusGeometry.lerp(
+                BorderRadius.zero,
+                radius,
+                min(1, position / near),
+              )!,
+              child!,
+            );
+          },
+          child: content,
+        );
+      },
     );
   }
 }

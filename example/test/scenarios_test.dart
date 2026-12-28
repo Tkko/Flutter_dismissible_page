@@ -419,4 +419,32 @@ void main() {
       expect(find.byTooltip('Close sheet'), findsNothing, reason: kind.name);
     }
   });
+
+  testWidgets('sheet lab: a sheet grows with its items', (tester) async {
+    await pumpApp(tester, const SheetLabPage());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(SheetKind.growing.label));
+    await tester.pumpAndSettle();
+    double top() => tester.getTopLeft(find.byTooltip('Add item')).dy;
+    final before = top();
+    await tester.tap(find.byTooltip('Add item'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(top(), lessThan(before));
+    final during = top();
+    await tester.pumpAndSettle();
+    expect(top(), lessThan(during));
+  });
+
+  testWidgets('sheet lab: a sheet becomes a page', (tester) async {
+    await pumpApp(tester, const SheetLabPage());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(SheetKind.page.label));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(SheetLabContent).last;
+    expect(tester.getTopLeft(sheet).dy, greaterThan(300));
+    await tester.dragFrom(const Offset(180, 700), const Offset(0, -500));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(sheet), const Rect.fromLTWH(0, 0, 360, 760));
+  });
 }

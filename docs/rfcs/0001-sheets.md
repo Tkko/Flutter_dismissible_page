@@ -151,6 +151,15 @@ Pixels and fractions can swap order on another screen size, or when the keyboard
 
 `initialDetent` must be in the list (assertion). Without it, the sheet opens at the lowest detent.
 
+### Full page
+
+`DismissibleSheetDetent.fullPage()` covers all of the space, also the status bar, which every other detent stays clear of.
+
+- **Status bar:** what the sheet covers of it is added to `MediaQuery.padding`, so the content is only laid out again over that last distance.
+- **Corners** go to 0 over the same distance, or over 48 px where there is no status bar.
+- **Width:** the sheet is laid out as wide as the space, and its content is inset to `maxWidth` until it leaves the next smaller detent. Only a screen wider than `maxWidth` pays for that with a layout per frame.
+- **No stretch:** a page has no room above it to be pulled into.
+
 ### Release rules
 
 | The sheet is released | Result |
@@ -242,7 +251,7 @@ Stack(
 
 ### Later
 
-A dialog on wide screens, expanding to fullscreen, foldables (`anchorPoint`).
+A dialog on wide screens, foldables (`anchorPoint`), and a detent of the size of the content.
 
 ## Testing
 

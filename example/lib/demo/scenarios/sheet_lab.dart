@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 /// The modal sheets that [SheetLabPage] opens.
 enum SheetKind {
   snap('Snap points'),
+  page('Becomes a page'),
+  growing('Grows'),
   floating('Floating, blurred'),
   scaled('Scaled background'),
   hero('With a Hero'),
@@ -47,6 +49,22 @@ class _SheetLabPageState extends State<SheetLabPage> {
           initialDetent: _half,
           semanticLabel: kind.label,
           builder: list,
+        );
+      case SheetKind.page:
+        context.showDismissibleSheet<void>(
+          detents: const [
+            DismissibleSheetDetent.fraction(0.4),
+            DismissibleSheetDetent.fullPage(),
+          ],
+          semanticLabel: kind.label,
+          builder: list,
+        );
+      case SheetKind.growing:
+        context.showDismissibleSheet<void>(
+          builder: (_, controller) => _GrowingContent(
+            title: kind.label,
+            controller: controller,
+          ),
         );
       case SheetKind.floating:
         context.showDismissibleSheet<void>(
@@ -156,6 +174,73 @@ class _HeroDot extends StatelessWidget {
               color: Color(0xff34c759),
               shape: BoxShape.circle,
             ),
+          ),
+        ),
+      );
+}
+
+/// Starts with two items, and animates its height as more are added.
+class _GrowingContent extends StatefulWidget {
+  const _GrowingContent({required this.title, required this.controller});
+
+  final String title;
+  final ScrollController controller;
+
+  @override
+  State<_GrowingContent> createState() => _GrowingContentState();
+}
+
+class _GrowingContentState extends State<_GrowingContent> {
+  int _count = 2;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.white,
+        child: AnimatedSize(
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 8, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(widget.title, style: DemoText.heading),
+                    ),
+                    IconButton(
+                      tooltip: 'Remove item',
+                      onPressed:
+                          _count > 1 ? () => setState(() => _count--) : null,
+                      icon: const Icon(Icons.remove),
+                    ),
+                    IconButton(
+                      tooltip: 'Add item',
+                      onPressed: () => setState(() => _count++),
+                      icon: const Icon(Icons.add),
+                    ),
+                    IconButton(
+                      tooltip: 'Close sheet',
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+              ),
+              Flexible(
+                child: ListView.builder(
+                  controller: widget.controller,
+                  shrinkWrap: true,
+                  itemCount: _count,
+                  itemBuilder: (_, index) => ListTile(
+                    leading: CircleAvatar(child: Text('${index + 1}')),
+                    title: Text('Item ${index + 1}'),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       );

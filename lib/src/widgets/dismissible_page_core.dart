@@ -282,7 +282,13 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
     final scale = max(_arbiter.scale, 0.01);
     final onPage = center +
         (box.globalToLocal(globalPosition) - center - _arbiter.offset) / scale;
-    return region.contains(onPage, size, Directionality.of(context));
+    // A sheet can be narrower than its box.
+    final inset = _arbiter.inset;
+    return region.contains(
+      onPage - Offset(inset, 0),
+      Size(size.width - 2 * inset, size.height),
+      Directionality.of(context),
+    );
   }
 
   // The pointers that are down on the page.
@@ -802,6 +808,15 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
                     final details = _arbiter.currentDetails;
 
                     var content = child!;
+                    if (widget.sheet != null) {
+                      // Around its semantics node, which would otherwise cover
+                      // what is beside a narrower sheet.
+                      content = Padding(
+                        padding:
+                            EdgeInsets.symmetric(horizontal: _arbiter.inset),
+                        child: content,
+                      );
+                    }
                     if (hasRadius) {
                       content = ClipRRect(
                         borderRadius: BorderRadius.circular(details.radius),

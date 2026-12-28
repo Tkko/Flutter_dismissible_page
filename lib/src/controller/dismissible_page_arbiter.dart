@@ -206,6 +206,12 @@ class _DismissibleArbiter extends ChangeNotifier {
         : sheet.along(_dragOffset).clamp(0, sheet.lowest).toDouble();
   }
 
+  /// How much narrower than its layout a sheet is now, on its left and right.
+  double get inset {
+    final sheet = _sheet;
+    return sheet == null ? 0 : sheet.insetAt(sheet.along(_dragOffset));
+  }
+
   /// Whether a sheet is pulled past fully open, or moves back from there.
   bool get isStretched {
     final sheet = _sheet;
