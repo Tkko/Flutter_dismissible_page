@@ -189,6 +189,7 @@ void main() {
 
     testWidgets('Full flow: PageView edge dismiss and paging', (tester) async {
       final pageController = PageController();
+      addTearDown(pageController.dispose);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -231,20 +232,22 @@ void main() {
       await tester.tap(find.text('Open PageView'));
       await tester.pumpAndSettle();
 
+      // Drags scale with the screen: past half of it, the page turns without
+      // speed, which depends on how evenly the device draws.
+      final width =
+          tester.view.physicalSize.width / tester.view.devicePixelRatio;
+
       // 1. Swipe left to next page
-      await tester.fling(find.text('Card 0'), const Offset(-150, 0), 1000);
+      await tester.drag(find.byType(PageView), Offset(-width * 0.7, 0));
       await tester.pumpAndSettle();
       expect(find.text('Card 1'), findsOneWidget);
 
       // 2. Swipe right back to page 0
-      await tester.fling(find.text('Card 1'), const Offset(150, 0), 1000);
+      await tester.drag(find.byType(PageView), Offset(width * 0.7, 0));
       await tester.pumpAndSettle();
       expect(find.text('Card 0'), findsOneWidget);
 
       // 3. At page 0, drag right past start: triggers route dismiss!
-      // Scale with the screen: the dismiss threshold is a fraction of width.
-      final width =
-          tester.view.physicalSize.width / tester.view.devicePixelRatio;
       await tester.drag(find.text('Card 0'), Offset(width * 0.45, 0));
       await tester.pumpAndSettle();
 
