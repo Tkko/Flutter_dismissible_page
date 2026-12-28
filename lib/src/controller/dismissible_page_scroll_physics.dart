@@ -114,18 +114,23 @@ class _FlingSimulation extends Simulation {
 
   final ClampingScrollSimulation _fling;
   double _edgeTime = double.infinity;
+
+  // Null for a fling that stops before the edge.
   Simulation? _bounce;
+
+  // Wheels ask for an infinite time, which no edge time is after.
+  bool _isFlinging(double time) => _bounce == null || time < _edgeTime;
 
   @override
   double x(double time) =>
-      time < _edgeTime ? _fling.x(time) : _bounce!.x(time - _edgeTime);
+      _isFlinging(time) ? _fling.x(time) : _bounce!.x(time - _edgeTime);
 
   @override
   double dx(double time) =>
-      time < _edgeTime ? _fling.dx(time) : _bounce!.dx(time - _edgeTime);
+      _isFlinging(time) ? _fling.dx(time) : _bounce!.dx(time - _edgeTime);
 
   @override
-  bool isDone(double time) => time < _edgeTime
+  bool isDone(double time) => _isFlinging(time)
       ? _fling.isDone(time)
       : _bounce!.isDone(time - _edgeTime);
 }

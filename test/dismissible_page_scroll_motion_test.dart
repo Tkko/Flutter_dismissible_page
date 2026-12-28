@@ -168,6 +168,43 @@ void main() {
     );
   }
 
+  testWidgets('a wheel that is flung between its ends settles on an item',
+      (tester) async {
+    final wheel = FixedExtentScrollController(initialItem: 50);
+    addTearDown(wheel.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DismissibleSheet(
+          motion: const DismissiblePageMotion.sheet(
+            scroll: DismissiblePageScrollMotion.fling(),
+          ),
+          builder: (_, __) => SizedBox(
+            height: 300,
+            child: ListWheelScrollView(
+              controller: wheel,
+              itemExtent: 40,
+              physics: const FixedExtentScrollPhysics(),
+              children: [for (var i = 0; i < 100; i++) Text('$i')],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.fling(
+      find.byType(ListWheelScrollView),
+      const Offset(0, -100),
+      1000,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(wheel.selectedItem, inExclusiveRange(52, 99));
+    expect(
+      wheel.offset,
+      moreOrLessEquals(wheel.selectedItem * 40, epsilon: 0.5),
+    );
+  });
+
   test('has value equality and validates its values', () {
     expect(
       const DismissiblePageMotion(),
