@@ -15,6 +15,8 @@ part 'controller/dismissible_page_arbiter.dart';
 
 part 'controller/dismissible_page_scroll_controller.dart';
 
+part 'controller/dismissible_page_scroll_physics.dart';
+
 part 'controller/dismissible_sheet_controller.dart';
 
 part 'extensions/dismissible_extensions.dart';

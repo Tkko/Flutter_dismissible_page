@@ -3,10 +3,9 @@ import 'dart:ui';
 import 'package:dismissible_page_example/demo/models/demo_settings.dart';
 import 'package:dismissible_page_example/demo/models/models.dart';
 import 'package:dismissible_page_example/demo/pages/demo_home.dart';
-import 'package:dismissible_page_example/demo/theme/lively_scroll_physics.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Lets a mouse drag lists, like a finger does, and lists bounce everywhere.
+/// Lets a mouse drag lists, like a finger does.
 class DemoScrollBehavior extends MaterialScrollBehavior {
   const DemoScrollBehavior();
 
@@ -16,19 +15,6 @@ class DemoScrollBehavior extends MaterialScrollBehavior {
         PointerDeviceKind.mouse,
         PointerDeviceKind.trackpad,
       };
-
-  @override
-  ScrollPhysics getScrollPhysics(BuildContext context) =>
-      const LivelyScrollPhysics(parent: RangeMaintainingScrollPhysics());
-
-  // It would stretch the list on top of the bounce.
-  @override
-  Widget buildOverscrollIndicator(
-    BuildContext context,
-    Widget child,
-    ScrollableDetails details,
-  ) =>
-      child;
 }
 
 const accentColor = Color(0xff00d573);

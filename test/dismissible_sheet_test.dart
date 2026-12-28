@@ -840,6 +840,8 @@ void main() {
     var gesture = await _pull(tester, const Offset(400, 200), 300);
     expect(_top(tester), _fullTop);
     await gesture.up();
+    // The list bounces.
+    await tester.pumpAndSettle();
     gesture = await _pull(tester, const Offset(400, 400), -200);
     expect(list.offset, greaterThan(100));
     await gesture.up();

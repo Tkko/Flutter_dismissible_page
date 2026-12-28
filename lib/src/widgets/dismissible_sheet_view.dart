@@ -603,6 +603,7 @@ class _SheetViewState extends State<_SheetView>
       motion: DismissiblePageMotion(
         rebound: options.motion.rebound,
         exit: options.motion.exit,
+        scroll: options.motion.scroll,
         continueOnDismiss: true,
         thresholdHaptics: options.motion.thresholdHaptics,
       ),

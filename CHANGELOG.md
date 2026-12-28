@@ -1,6 +1,6 @@
 ## Unreleased
 
-This release adds sheets: modal ones, persistent ones, and sheets that become a page. Nothing changes for existing pages, except for the semantics fix below.
+This release adds sheets: modal ones, persistent ones, and sheets that become a page. For existing pages, lists scroll differently by default, and semantics are fixed, see below.
 
 - Added `context.showDismissibleSheet`: a modal sheet that is dragged away to close, also from a list in it. It sizes to its content, stays above the keyboard, and a swipe or a tap outside respects a `PopScope`. It can sit at any `side`, float with a `margin`, blur or scale the page behind it, and let heroes fly. It follows Android's back gesture.
 - Added `context.closeDismissibleSheet`, which closes the sheet around a widget with a result, and never the page below.
@@ -9,6 +9,7 @@ This release adds sheets: modal ones, persistent ones, and sheets that become a 
 - Added `DismissibleSheet.keyboardInsetOf`, how much the keyboard lifts the sheet around a widget, for content that needs less room while the user types.
 - Added `DismissibleSheetVisibleArea`, which keeps a footer or a centered child visible at every snap point.
 - Added `DismissibleSheetDetent.fullPage`, at which a sheet becomes a page that covers the status bar.
+- Added `DismissiblePageMotion.scroll`. Lists in a page or a sheet now have flings that go further and bounce at the edges, on every platform. **To keep the old scrolling, set `DismissiblePageScrollMotion.platform()`.**
 - Added `DismissiblePageGesture.sheet` and `DismissiblePageMotion.sheet`, which have the defaults of a sheet. Its spring is softer than that of a page: it keeps the speed of a flick, and swings a little past a snap point before it settles.
 - Added `DismissibleSheet`, a persistent sheet that is a part of the page. With `collapseOnBack`, the back button makes it small before it leaves the page.
 - Added `DismissibleSheetPage` and `TransparentPage` for a `Navigator` with pages, such as with `go_router`.

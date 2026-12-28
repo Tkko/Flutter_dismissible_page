@@ -181,7 +181,7 @@ They also take `barrierDismissible` (default `true`), `opaque` (default `false`)
 | `borderRadius` | `DismissiblePageRadius` | `transition()` | Corner radius applied during the drag |
 | `gesture` | `DismissiblePageGesture` | `DismissiblePageGesture()` | Thresholds, flings, axis lock and drag region |
 | `transform` | `DismissiblePageTransform` | `DismissiblePageTransform()` | Sensitivity, minimum scale and extent of visual effects |
-| `motion` | `DismissiblePageMotion` | `DismissiblePageMotion()` | Rebound, exit, dismiss continuation and haptics |
+| `motion` | `DismissiblePageMotion` | `DismissiblePageMotion()` | Rebound, exit, scrolling of lists, dismiss continuation and haptics |
 | `onWillDismiss` | `FutureOr<bool> Function()?` | `null` | Asked before dismissing. `false` keeps the page |
 | `onDismissStart` | `VoidCallback?` | `null` | Called right before `onDismissed` |
 | `onDragStart` / `onDragEnd` / `onDragCancel` | `VoidCallback?` | `null` | Drag lifecycle callbacks |
@@ -496,6 +496,7 @@ DismissiblePage(
 
 - `DismissiblePageRebound.bouncy()` overshoots the origin slightly, and `DismissiblePageRebound.curve(curve:, duration:)` is the time-based easing. `DismissiblePageRebound` and `DismissiblePageExit` are sealed, so a `switch` over them is exhaustive.
 - `exit` applies to a swipe that slides away (`continueOnDismiss`) and to `DismissiblePage.dismiss`. `.momentum()` keeps the release speed, `.curve(curve, duration)` always leaves the same way.
+- `scroll` is how lists in the page or sheet move. By default a fling goes far and bounces at the edges on every platform: `DismissiblePageScrollMotion.fling(friction:, bounceStiffness:)` tunes it, and `.platform()` keeps the scrolling of the rest of the app. A list with `physics` of its own that decide this, such as `ClampingScrollPhysics`, keeps them.
 - Sheets have a softer spring, `DismissiblePageMotion.sheet()`: it keeps the speed of a flick and swings a little past a snap point before it settles. At its largest size, or as a full page, a sheet stops exactly.
 - `continueOnDismiss` leaves the page off-screen, so `onDismissed` is expected to remove it.
 

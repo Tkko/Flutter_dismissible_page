@@ -85,6 +85,7 @@ GoRoute(
 | `margin` (default zero) | Space around the sheet, for a floating look. See below |
 | `DismissiblePageGesture.sheet` | The defaults of a sheet, so that changing one value doesn't bring back those of a page |
 | `DismissiblePageMotion.sheet` | The same for its motion: a softer spring than that of a page. It overshoots a snap point slightly, but not the largest size: the sheet would have to grow, with a layout for every frame |
+| `DismissiblePageMotion.scroll` | How lists in a page or a sheet move: flings that go far and bounce at the edges on every platform, or `platform()`. Only a list on the page's controller bounces, others would move together with the page |
 | `borderRadius` | Clips the content and its shadow. `BorderRadius.zero` doesn't clip, so the content can cast a shadow |
 
 The size and the look (`maxExtentFactor`, `maxWidth`, `borderRadius`, `margin`, `enableStretch`, `barrierColor`, `barrierBlur`, `barrierLabel`, `scaleBackground` and `edgeColor`) are values of `DismissibleSheetStyle`, so that an app sets them once for sheets with and without a router package.

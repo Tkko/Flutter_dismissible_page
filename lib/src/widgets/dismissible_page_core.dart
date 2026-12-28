@@ -706,6 +706,21 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
     return false;
   }
 
+  // Kept, or every build would tell all lists about a change.
+  _FlingScrollPhysics? _scrollPhysics;
+
+  ScrollBehavior _scrollBehavior(BuildContext context) {
+    final behavior = ScrollConfiguration.of(context);
+    final motion = widget.motion.scroll;
+    if (motion is! DismissiblePageFlingScroll) return behavior;
+    final platform = behavior.getScrollPhysics(context);
+    if (_scrollPhysics?.motion != motion ||
+        _scrollPhysics?.parent.runtimeType != platform.runtimeType) {
+      _scrollPhysics = _FlingScrollPhysics(motion, parent: platform);
+    }
+    return behavior.copyWith(physics: _scrollPhysics);
+  }
+
   @override
   Widget build(BuildContext context) {
     return _DismissibleScope(arbiter: _arbiter, child: _buildContent(context));
@@ -731,7 +746,10 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
         controller: effectiveController,
         automaticallyInheritForPlatforms:
             widget.sheet == null ? _kMobilePlatforms : _kAllPlatforms,
-        child: widget.contentBuilder(context, effectiveController),
+        child: ScrollConfiguration(
+          behavior: _scrollBehavior(context),
+          child: widget.contentBuilder(context, effectiveController),
+        ),
       ),
     );
 
