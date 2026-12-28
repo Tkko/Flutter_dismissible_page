@@ -213,6 +213,7 @@ final picked = await context.showDismissibleSheet<int>(
 - It paints nothing itself: no surface, handle or header. Wrap the content in a `Material` or a `ColoredBox`. `borderRadius` clips it, and its shadow. For a shadow, use `BorderRadius.zero`, which doesn't clip, and a `Material` with its own shape and elevation.
 - It is as tall as its content, up to `maxExtentFactor` (0.9) of the screen, and stays above the keyboard. For a short list, use `shrinkWrap: true` or a `Column` with `MainAxisSize.min`.
 - `MediaQuery.viewInsets` is empty in it. To give the content less room while the user types, ask `DismissibleSheet.keyboardInsetOf(context)`. A keyboard for a route on top of the sheet doesn't move it.
+- Close it with `Navigator.pop`, or with `context.closeDismissibleSheet(result)` in the sheet. The second one never closes the page below, such as when a button is tapped twice, or when the user closes the sheet while a form is being sent. It returns whether it closed the sheet.
 - A swipe and a tap outside respect a `PopScope` in the sheet, like the back button, so you can ask before closing.
 - It follows Android's back gesture. Below Android 16 the app has to turn that on with `android:enableOnBackInvokedCallback="true"` in the `<application>` of its manifest.
 - Always pass the `controller` to the list. Only a list with it moves the sheet. Any other scrollable, such as a list with its own `ScrollController` or a multi-line `TextField`, just scrolls.
@@ -230,7 +231,7 @@ final picked = await context.showDismissibleSheet<int>(
 | `sheetController` | none | Moves the sheet from code and follows it |
 | `style` | | How large the sheet gets, and how it looks, see below |
 | `enableDrag` | `true` | Whether it can be dragged. The barrier and code still close it. With `detents`, what a small one hides is then added to `MediaQuery.padding`, so a list without a `padding` of its own can still show its end |
-| `dismissKeyboardOnDrag` | `false` | Closes the keyboard when a drag starts |
+| `dismissKeyboardOnDrag` | `false` | Closes the keyboard when a drag starts. A bottom sheet stays with the finger meanwhile. Set the `edgeColor`, which then shows where the keyboard was |
 | `enableHeroes` | `false` | Lets a `Hero` fly between the page and the sheet. The sheet is then a `PageRoute`, so a `RouteObserver<PageRoute>`, as in analytics packages, counts it as a page |
 | `gesture`, `motion` | | As for `DismissiblePage`. Thresholds are fractions of the sheet's size. Use `DismissiblePageGesture.sheet(...)` to change some values and keep a sheet's defaults for the others |
 
@@ -315,7 +316,7 @@ sheet.animateTo(const DismissibleSheetDetent.fraction(0.9));
 - It is always laid out at its largest detent and moved out of the screen to show less, so the end of its content is only visible when it is fully open. For a footer, a spinner or an empty state, use `DismissibleSheetVisibleArea`, see below.
 - It opens fully for the keyboard, and goes back afterwards.
 - Set a `semanticLabel`, so that screen readers can step through the detents.
-- The controller is a `Listenable` with `detent`, `extent` (visible pixels), `animateTo` and `dismiss`. Dispose of it yourself, for a modal sheet right after the `await` of its result.
+- The controller is a `Listenable` with `detent`, `extent` (visible pixels), `expansion` (0 at the smallest detent, 1 at the largest, such as to fade a mini player into the full one), `animateTo` and `dismiss`. Dispose of it yourself, for a modal sheet right after the `await` of its result.
 
 A `DismissibleSheetVisibleArea` is as large as what is visible of the sheet. This button stays at the bottom of the screen at every detent, and leaves with the sheet:
 

@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'package:dismissible_page/dismissible_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -115,6 +117,77 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNothing);
+  });
+
+  group('a drag that closes the keyboard', () {
+    for (final (name, detents) in [
+      ('without detents', null),
+      ('with detents', const [DismissibleSheetDetent.pixels(250)]),
+    ]) {
+      for (final distance in [60.0, 200.0]) {
+        testWidgets('only moves the sheet by $distance, $name', (tester) async {
+          _usePhone(tester);
+          await tester.pumpWidget(const MaterialApp(home: Text('Home')));
+          final focus = FocusNode();
+          addTearDown(focus.dispose);
+          tester.element(find.text('Home')).showDismissibleSheet<void>(
+                dismissKeyboardOnDrag: true,
+                detents: detents,
+                builder: (_, __) => Material(
+                  key: _sheet,
+                  child: SizedBox(
+                    height: 250,
+                    child: Column(
+                      children: [
+                        const SizedBox(height: 100),
+                        TextField(focusNode: focus),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+          await tester.pumpAndSettle();
+          focus.requestFocus();
+          _keyboard(tester, 300);
+          await tester.pumpAndSettle();
+          expect(_rect(tester).top, 250);
+
+          final gesture = await tester.startGesture(const Offset(200, 270));
+          await gesture.moveBy(const Offset(0, 20));
+          await tester.pump(_frame);
+          final start = _rect(tester).top;
+          expect(focus.hasFocus, isFalse);
+          for (var i = 1; i <= 20; i++) {
+            await gesture.moveBy(Offset(0, distance / 20));
+            _keyboard(tester, max(0, 300 - i * 25));
+            await tester.pump(_frame);
+            expect(
+              _rect(tester).top,
+              moreOrLessEquals(start + distance * i / 20),
+            );
+          }
+          await tester.pump(const Duration(milliseconds: 300));
+          await gesture.moveBy(Offset.zero);
+
+          // From there it goes down, without a jump, to rest or to leave.
+          await gesture.up();
+          var last = _rect(tester).top;
+          while (tester.hasRunningAnimations) {
+            await tester.pump(const Duration(milliseconds: 8));
+            if (find.byKey(_sheet).evaluate().isEmpty) break;
+            final top = _rect(tester).top;
+            expect(top - last, inInclusiveRange(-1, 60));
+            last = top;
+          }
+          if (distance == 60) {
+            expect(_rect(tester), const Rect.fromLTRB(0, 550, 400, 800));
+          } else {
+            expect(find.byKey(_sheet), findsNothing);
+            expect(last, greaterThan(760));
+          }
+        });
+      }
+    }
   });
 
   group('keyboardInsetOf in a Scaffold that makes room', () {

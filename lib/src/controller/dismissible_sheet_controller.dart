@@ -24,6 +24,14 @@ class DismissibleSheetController extends ChangeNotifier {
   /// It follows drags and snaps, but not the transition of a modal sheet.
   double get extent => _sheet?._visibleExtent ?? 0;
 
+  /// How far the sheet is open, from 0.0 at its smallest detent to 1.0 at its
+  /// largest, such as to fade a mini player into the full one.
+  ///
+  /// Like [extent], it follows drags and snaps, but not the transition of a modal
+  /// sheet. It stays at 0.0 while the sheet is dragged away. A sheet with a
+  /// single size is at 1.0. Zero when the sheet is not on screen yet.
+  double get expansion => _sheet?._expansion ?? 0;
+
   /// Moves the sheet to [detent], which has to be one of its detents.
   ///
   /// The sheet has to be on screen, see [isAttached]: a modal sheet is one frame

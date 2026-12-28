@@ -318,6 +318,24 @@ void main() {
     });
   });
 
+  group('the escape key', () {
+    for (final dismissible in [true, false]) {
+      testWidgets('closes a sheet with barrierDismissible: $dismissible',
+          (tester) async {
+        final home = await _pumpHome(tester);
+        home.showDismissibleSheet<void>(
+          barrierDismissible: dismissible,
+          builder: (_, controller) => _list(controller),
+        );
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.byKey(_sheet), dismissible ? findsNothing : findsOneWidget);
+        expect(find.text('Home'), findsOneWidget);
+      });
+    }
+  });
+
   group('a mouse wheel', () {
     const down = Offset(0, 120);
     const detents = [_low, _half, _full];

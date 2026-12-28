@@ -99,7 +99,7 @@ class _SheetView extends StatefulWidget {
 }
 
 class _SheetViewState extends State<_SheetView>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   final GlobalKey<_DismissiblePageCoreState> _coreKey = GlobalKey();
   final GlobalKey _contentKey = GlobalKey();
   final FocusNode _focusNode = FocusNode(
@@ -153,6 +153,20 @@ class _SheetViewState extends State<_SheetView>
 
   DismissibleSheetDetent? _detentBeforeKeyboard;
 
+  // The height of the keyboard when a drag of the sheet closed it. Its room is
+  // kept until the finger lifts, or the sheet would move by both at once.
+  double _heldFrom = 0;
+
+  // How much of the room is still kept, from 1 to 0.
+  late final AnimationController _hold;
+
+  double get _held => max(0, _heldFrom - _keyboard) * _hold.value;
+
+  void _letGoOfKeyboard([Duration duration = _transitionDuration]) {
+    if (_hold.value == 0) return;
+    _hold.animateTo(0, duration: duration, curve: Curves.easeOutCubic);
+  }
+
   // How far the back gesture has the sheet, from 0 to 1.
   late final AnimationController _back;
 
@@ -186,6 +200,8 @@ class _SheetViewState extends State<_SheetView>
   void initState() {
     super.initState();
     _back = AnimationController(vsync: this, duration: _transitionDuration);
+    _hold = AnimationController(vsync: this)
+      ..addListener(() => setState(() {}));
     WidgetsBinding.instance.addObserver(this);
     widget.options.controller?._attach(this);
   }
@@ -212,6 +228,7 @@ class _SheetViewState extends State<_SheetView>
     WidgetsBinding.instance.removeObserver(this);
     widget.options.controller?._detach(this);
     _back.dispose();
+    _hold.dispose();
     _focusNode.dispose();
     super.dispose();
   }
@@ -231,6 +248,12 @@ class _SheetViewState extends State<_SheetView>
       arbiter._sheet?.along(arbiter.offset) ?? 0;
 
   double get _visibleExtent => max(0, _extent - _edgeMargin - _position);
+
+  double get _expansion {
+    final lowest = _arbiter?._sheet?.lowest;
+    if (lowest == null) return 0;
+    return lowest == 0 ? 1 : (1 - _position / lowest).clamp(0.0, 1.0);
+  }
 
   void _handleMove() {
     if (!mounted) return;
@@ -313,6 +336,8 @@ class _SheetViewState extends State<_SheetView>
   void _handleDismissStart() {
     _leavingFrom = _slideFraction;
     widget.onDismissStart?.call();
+    // All of the sheet has to be off-screen when it is gone.
+    _letGoOfKeyboard(_arbiter!.exitDuration);
   }
 
   void _handleFocusChange(bool hasFocus) {
@@ -322,8 +347,14 @@ class _SheetViewState extends State<_SheetView>
 
   void _handleDragStart() {
     _detentBeforeKeyboard = null;
+    // Another drag can start before the room of the last one is gone.
+    _hold.stop();
     // Like a scrollable with [ScrollViewKeyboardDismissBehavior.onDrag].
     if (widget.options.dismissKeyboardOnDrag && _focusNode.hasFocus) {
+      if (widget.options.side == DismissiblePageSide.down) {
+        _heldFrom = _keyboard + _held;
+        _hold.value = 1;
+      }
       FocusManager.instance.primaryFocus?.unfocus();
     }
   }
@@ -394,8 +425,11 @@ class _SheetViewState extends State<_SheetView>
         ),
       );
     }
-    final safe = media.padding;
-    final keyboard = media.viewInsets.bottom;
+    final held = _held;
+    final safe = media.padding.copyWith(
+      bottom: max(0, media.padding.bottom - held),
+    );
+    final keyboard = media.viewInsets.bottom + held;
     final margin = options.style.margin.resolve(Directionality.of(context));
 
     final isKeyboardOpen = _keyboard > 0;
@@ -536,6 +570,8 @@ class _SheetViewState extends State<_SheetView>
       onExited: widget.onExited,
       onArbiterCreated: _handleArbiterCreated,
       onDragStart: _handleDragStart,
+      onDragEnd: _letGoOfKeyboard,
+      onDragCancel: _letGoOfKeyboard,
       direction: !options.enableDrag
           ? DismissiblePageDismissDirection.none
           : switch (side) {
@@ -609,7 +645,7 @@ class _SheetViewState extends State<_SheetView>
                 .copyWith(padding: padding)
                 .removeViewInsets(removeBottom: true),
             child: _SheetScope(
-              inset: _isKeyboardOfOther ? 0 : _keyboard,
+              inset: _isKeyboardOfOther ? 0 : _keyboard + held,
               padsHidden: _padsHidden,
               arbiter: () => _arbiter,
               child: widget.transition == null

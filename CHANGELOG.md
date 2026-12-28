@@ -3,6 +3,7 @@
 This release adds sheets: modal ones, persistent ones, and sheets that become a page. Nothing changes for existing pages, except for the semantics fix below.
 
 - Added `context.showDismissibleSheet`: a modal sheet that is dragged away to close, also from a list in it. It sizes to its content, stays above the keyboard, and a swipe or a tap outside respects a `PopScope`. It can sit at any `side`, float with a `margin`, blur or scale the page behind it, and let heroes fly. It follows Android's back gesture.
+- Added `context.closeDismissibleSheet`, which closes the sheet around a widget with a result, and never the page below.
 - Added snap points for sheets (`detents`), and `DismissibleSheetController` to move and follow a sheet from code. A mouse wheel opens a sheet before it scrolls its list. A sheet moves without animations when the device asks for that.
 - Added `DismissibleSheetStyle`, the size and look of a sheet, to share between all sheets of an app.
 - Added `DismissibleSheet.keyboardInsetOf`, how much the keyboard lifts the sheet around a widget, for content that needs less room while the user types.

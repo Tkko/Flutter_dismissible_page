@@ -73,13 +73,15 @@ GoRoute(
 | The navigator refuses the pop. `go_router` does this for routes with `onExit`, until it has an answer | The sheet comes back |
 | A page-based sheet is covered by another route | The sheet stays. Flutter 3.27 asserts when such a route is removed directly |
 
+**Closing from code:** `Navigator.pop` closes the page below when it runs twice, or after an `await` during which the user closed the sheet. Every app had to guard against that itself, so `context.closeDismissibleSheet(result)` only ever closes the sheet around it.
+
 ### Small additions
 
 | Addition | Behaviour |
 | --- | --- |
 | `enableDrag` (default `true`) | `false` disables the drag and the list pull. The barrier and code can still close the sheet |
-| `dismissKeyboardOnDrag` (default `false`) | Unfocuses when a drag starts to move the sheet |
-| `barrierBlur` (default 0) | How strongly to blur what is behind the sheet. A number rather than an `ImageFilter`, so the blur can follow the drag. `BackdropFilter` is in the widgets layer, so it adds no dependency. Off by default, because a full-screen blur is costly on weak devices. It weakens as the sheet is dragged away |
+| `dismissKeyboardOnDrag` (default `false`) | Unfocuses when a drag starts to move the sheet. The room of the keyboard is kept until the finger lifts, or the sheet would move by both at once |
+| `barrierBlur` (default 0) | How strongly to blur what is behind the sheet. A number rather than an `ImageFilter`, so the blur can follow the drag. `BackdropFilter` is in the widgets layer, so it adds no dependency. Off by default, because a full-screen blur is costly on weak devices. It weakens as the sheet is dragged away. Below the weakest blur that is fast, that one fades out instead |
 | `margin` (default zero) | Space around the sheet, for a floating look. See below |
 | `DismissiblePageGesture.sheet` | The defaults of a sheet, so that changing one value doesn't bring back those of a page |
 | `borderRadius` | Clips the content and its shadow. `BorderRadius.zero` doesn't clip, so the content can cast a shadow |
@@ -123,8 +125,8 @@ context.showDismissibleSheet<void>(
 sheet.animateTo(const DismissibleSheetDetent.fraction(0.9));
 ```
 
-- `DismissibleSheetDetent` is a sealed value type.
-- `DismissibleSheetController` is a `Listenable` with `detent`, `extent` (visible pixels), `isAttached`, `animateTo` and `dismiss`. It also notifies when its sheet appears or goes away.
+- `DismissibleSheetDetent` is a value type. It is not `sealed`, so that a new kind of detent doesn't break a `switch` in an app.
+- `DismissibleSheetController` is a `Listenable` with `detent`, `extent` (visible pixels), `expansion` (from 0 at the smallest detent to 1 at the largest), `isAttached`, `animateTo` and `dismiss`. It also notifies when its sheet appears or goes away.
 - `animateTo` takes one of the declared detents; another one is an assertion error. It also asserts when no sheet is attached. During a drag, it cancels the drag and then animates. While the sheet is closing, it does nothing. A persistent sheet that left but was not removed comes back.
 - Without `detents`, the sheet fits its content. Mixing "fit content" with fixed detents is left out, because one layout can't be both.
 - With `detents`, `maxExtentFactor` is not used.
@@ -284,4 +286,4 @@ A dialog on wide screens, foldables (`anchorPoint`), and a detent of the size of
 - The back gesture on a device with Android 13 or later. It is tested with simulated events only.
 - A field in a sheet with detents, on a real device. The keyboard was tried there in a sheet without detents only.
 - A real iPhone. Sheets were tried on a Galaxy S10e (Android 12) and in the iOS 27 simulator.
-- Speed on devices weaker than the Essential Phone (2017). `barrierBlur` had three late frames each time there, until it skipped the weakest blurs, which Impeller draws at full resolution.
+- Speed on devices weaker than the Essential Phone (2017). `barrierBlur` had three late frames each time there, until it skipped the weakest blurs, which Impeller draws at full resolution. It now fades the weakest fast one instead, which dropped no frame there.

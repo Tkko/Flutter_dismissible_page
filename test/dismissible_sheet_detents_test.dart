@@ -643,6 +643,34 @@ void main() {
       expect(_top(tester), _lowTop);
     });
 
+    testWidgets('the expansion goes from the smallest detent to the largest',
+        (tester) async {
+      final controller = DismissibleSheetController();
+      addTearDown(controller.dispose);
+      expect(controller.expansion, 0);
+      await open(tester, controller: controller);
+      expect(controller.expansion, 0);
+
+      // The detents are at 200, 300 and 540.
+      controller.animateTo(_half);
+      await tester.pumpAndSettle();
+      expect(controller.expansion, moreOrLessEquals(100 / 340));
+      controller.animateTo(_full);
+      await tester.pumpAndSettle();
+      expect(controller.expansion, 1);
+
+      controller.animateTo(_low);
+      await tester.pumpAndSettle();
+      final gesture = await tester.startGesture(const Offset(400, 420));
+      await gesture.moveBy(const Offset(0, 20));
+      await gesture.moveBy(const Offset(0, 60));
+      await tester.pump();
+      expect(controller.extent, lessThan(200));
+      expect(controller.expansion, 0);
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('a controller moves, follows and closes the sheet',
         (tester) async {
       final controller = DismissibleSheetController();

@@ -81,4 +81,29 @@ extension DismissibleContextExt on BuildContext {
       )._createRoute(settings),
     );
   }
+
+  /// Closes the modal sheet around this context with [result], and returns
+  /// whether that worked.
+  ///
+  /// Unlike [Navigator.pop], it never closes anything else, such as the page
+  /// below when a button is tapped twice, or when the user closes the sheet
+  /// during an `await`. It does nothing when the sheet is closing already, is
+  /// below another route, or when this context is no longer [mounted].
+  ///
+  /// It also closes the whole sheet from a page of a [Navigator] in it. Like
+  /// [Navigator.pop], it doesn't ask a [PopScope], and only removes a local
+  /// history entry if there is one.
+  bool closeDismissibleSheet<T extends Object?>([T? result]) {
+    BuildContext? context = this;
+    while (context != null && context.mounted) {
+      final route = ModalRoute.of(context);
+      if (route is _SheetRoute) {
+        if (!route.isCurrent) return false;
+        route.navigator!.pop<T>(result);
+        return !route.isCurrent;
+      }
+      context = route?.navigator?.context;
+    }
+    return false;
+  }
 }

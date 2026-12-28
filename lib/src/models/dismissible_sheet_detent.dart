@@ -7,7 +7,7 @@ part of '../dismissible_page.dart';
 /// [DismissibleSheetDetent.fullPage] also covers the status bar. To keep a
 /// footer visible at every detent, see [DismissibleSheetVisibleArea].
 @immutable
-sealed class DismissibleSheetDetent {
+abstract final class DismissibleSheetDetent {
   const DismissibleSheetDetent();
 
   /// Rests with `pixels` logical pixels of the sheet visible.

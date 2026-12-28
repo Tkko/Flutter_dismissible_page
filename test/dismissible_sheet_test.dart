@@ -1,7 +1,8 @@
 import 'dart:math' show max;
-import 'dart:ui' show ImageFilter;
+import 'dart:ui' show ImageByteFormat, ImageFilter;
 
 import 'package:dismissible_page/dismissible_page.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -942,6 +943,69 @@ void main() {
       } else {
         expect(sigmas, contains(lessThan(0.5)));
       }
+    });
+  }
+
+  // It used to go from nothing to the weakest fast one in a single frame.
+  for (final pixelRatio in [2.0, 3.0]) {
+    testWidgets('a blur of 3 fades without a step at $pixelRatio',
+        (tester) async {
+      tester.view.devicePixelRatio = pixelRatio;
+      tester.view.physicalSize = const Size(400, 600) * pixelRatio;
+      addTearDown(tester.view.reset);
+      final screen = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: screen,
+          child: const MaterialApp(
+            home: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: ColoredBox(color: Color(0xffffffff))),
+                Expanded(child: ColoredBox(color: Color(0xff000000))),
+              ],
+            ),
+          ),
+        ),
+      );
+      tester.element(find.byType(Row)).showDismissibleSheet<void>(
+            style: const DismissibleSheetStyle(
+              barrierBlur: 3,
+              barrierColor: Color(0x00000000),
+            ),
+            builder: (_, __) => const SizedBox(key: _sheet, height: 300),
+          );
+      await tester.pumpAndSettle();
+
+      // How much of the white half is one pixel into the black one.
+      Future<int> bleed() async => (await tester.runAsync(() async {
+            final boundary = screen.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+            final image = await boundary.toImage(pixelRatio: pixelRatio);
+            final bytes =
+                (await image.toByteData(format: ImageByteFormat.rawRgba))!;
+            final pixel =
+                100 * image.width + image.width ~/ 2 + pixelRatio.toInt();
+            image.dispose();
+            return bytes.getUint8(pixel * 4);
+          }))!;
+
+      final gesture = await tester.startGesture(const Offset(200, 320));
+      await gesture.moveBy(const Offset(0, 20));
+      await tester.pump();
+      final seen = [await bleed()];
+      expect(seen.first, greaterThan(50));
+      while (_top(tester) < 595) {
+        await gesture.moveBy(const Offset(0, 5));
+        await tester.pump();
+        seen.add(await bleed());
+      }
+      expect(seen.last, 0);
+      for (var i = 1; i < seen.length; i++) {
+        expect(seen[i - 1] - seen[i], inInclusiveRange(-1, 8), reason: '$seen');
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
     });
   }
 

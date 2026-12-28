@@ -73,6 +73,10 @@ class DismissibleSheetPage<T> extends Page<T> {
   final bool enableDrag;
 
   /// Whether the keyboard closes when the sheet starts to move with a drag.
+  ///
+  /// A bottom sheet stays with the finger meanwhile, and moves down to where the
+  /// keyboard was once it is released. Set [DismissibleSheetStyle.edgeColor], or
+  /// what is behind the sheet shows there until then.
   final bool dismissKeyboardOnDrag;
 
   /// Whether a [Hero] flies between the page below and the sheet.
@@ -351,14 +355,33 @@ mixin _SheetRoute<T> on ModalRoute<T> {
     _viewKey.currentState?._comeBack();
   }
 
-  /// The blur at [visibility], without weak blurs. Impeller draws those at full
-  /// resolution, and only shrinks the image from about 6 physical pixels on. On
-  /// a slow phone, a frame then takes about half as long.
-  double _blurSigma(double visibility, double pixelRatio) {
-    final sigma = _options.style.barrierBlur * visibility;
+  /// The blur at [visibility], or null for none, without weak blurs. Impeller
+  /// draws those at full resolution, and only shrinks the image from about 6
+  /// physical pixels on. On a slow phone, a frame then takes about half as long.
+  ///
+  /// Instead of a weaker one, the weakest fast blur fades over what is sharp.
+  ImageFilter? _blur(double visibility, double pixelRatio) {
+    final strongest = _options.style.barrierBlur;
+    final sigma = strongest * visibility;
+    if (sigma <= 0) return null;
     final least = min(6 / pixelRatio, 3.0);
-    if (sigma >= least || _options.style.barrierBlur < least) return sigma;
-    return sigma < least / 2 ? 0 : least;
+    if (sigma >= least || strongest < least) {
+      return ImageFilter.blur(sigmaX: sigma, sigmaY: sigma);
+    }
+    // A mix with the sharp image spreads a point as far as a blur of [sigma]
+    // does when its share is the ratio of the variances.
+    final opacity = pow(sigma / least, 2).toDouble();
+    // Less can't be seen.
+    if (opacity < 1 / 255) return null;
+    return ImageFilter.compose(
+      outer: ColorFilter.matrix([
+        ...[1, 0, 0, 0, 0],
+        ...[0, 1, 0, 0, 0],
+        ...[0, 0, 1, 0, 0],
+        ...[0, 0, 0, opacity, 0],
+      ]),
+      inner: ImageFilter.blur(sigmaX: least, sigmaY: least),
+    );
   }
 
   @override
@@ -378,15 +401,15 @@ mixin _SheetRoute<T> on ModalRoute<T> {
             barrierSemanticsDismissible: semanticsDismissible,
           );
           if (_options.style.barrierBlur == 0) return barrier;
-          final sigma = _blurSigma(
+          final blur = _blur(
             visibility,
             MediaQuery.devicePixelRatioOf(context),
           );
           // Clipped, or it would blur what is around a nested navigator too.
           return ClipRect(
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-              enabled: sigma > 0,
+              filter: blur ?? ImageFilter.blur(),
+              enabled: blur != null,
               child: barrier,
             ),
           );
