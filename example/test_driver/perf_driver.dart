@@ -4,13 +4,13 @@ import 'dart:math';
 import 'package:flutter_driver/flutter_driver.dart' as driver;
 import 'package:integration_test/integration_test_driver.dart';
 
-/// Each value at [position] of the sorted [runs] of a scenario, from 0 to 1.
-Map<String, dynamic> _valuesAt(double position, List<dynamic> runs) {
+/// The median of each value in the [runs] of a scenario.
+Map<String, dynamic> _medianOf(List<dynamic> runs) {
   num pick(String key) {
     final values = [
       for (final run in runs) (run as Map<String, dynamic>)[key] as num,
     ]..sort();
-    return values[((values.length - 1) * position).round()];
+    return values[values.length ~/ 2];
   }
 
   final first = runs.first as Map<String, dynamic>;
@@ -34,8 +34,12 @@ bool _isJanky(Map<String, dynamic> values, int contentBuilds) {
 /// Jank that comes from the code is there in every run and fails. Stalls of the
 /// machine, which CI has in about every third run, only warn.
 String _sheetStatus(List<dynamic> runs, int contentBuilds) {
-  if (_isJanky(_valuesAt(0, runs), contentBuilds)) return 'FAIL [Jank]';
-  final median = _valuesAt(0.5, runs);
+  // Not the best value of each metric, which can come from different runs.
+  final allJanky = runs.every(
+    (run) => _isJanky(run as Map<String, dynamic>, contentBuilds),
+  );
+  if (allJanky) return 'FAIL [Jank]';
+  final median = _medianOf(runs);
   if (_isJanky(median, contentBuilds)) return 'WARN [Stalls]';
   const fast = 1000 / 120;
   return (median['90th_percentile_frame_build_time_millis'] as num) <= fast &&
@@ -102,7 +106,7 @@ Future<void> main() => integrationDriver(
             );
             summaryJson = summary.summaryJson;
           } else if (reportData['runs'] case final List<dynamic> runs) {
-            summaryJson = _valuesAt(0.5, runs);
+            summaryJson = _medianOf(runs);
           } else {
             summaryJson = reportData;
           }
