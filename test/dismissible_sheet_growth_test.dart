@@ -111,15 +111,23 @@ void main() {
 
         final gesture = await tester.startGesture(const Offset(400, 550));
         var width = 640.0;
+        var top = 400.0;
+        var content = 400.0;
         for (var i = 0; i < 50; i++) {
           await gesture.moveBy(const Offset(0, -10));
           await tester.pump(_frame);
           final rect = _rect(tester);
-          // What the status bar covers, and nothing before it gets there.
+          // The content stays clear of the status bar.
+          final padding = _topPadding(tester);
+          expect(padding, rect.top > 192 ? 0 : lessThanOrEqualTo(_statusBar));
+          expect(rect.top + padding, greaterThanOrEqualTo(_statusBar - 0.01));
+          // It moves along all the way, and does not wait for the sheet.
           expect(
-            _topPadding(tester),
-            moreOrLessEquals((_statusBar - rect.top).clamp(0, _statusBar)),
+            content - (rect.top + padding),
+            greaterThanOrEqualTo((top - rect.top) * 0.75 - 0.01),
           );
+          top = rect.top;
+          content = rect.top + padding;
           expect(rect.width, greaterThanOrEqualTo(width - 0.01));
           expect(rect.center.dx, moreOrLessEquals(400));
           width = rect.width;
@@ -213,15 +221,15 @@ void main() {
       await open(tester, detents: const [_page]);
       expect(_rect(tester), _screen);
       final gesture = await tester.startGesture(const Offset(400, 100));
-      for (var i = 0; i < 10; i++) {
+      for (var i = 0; i < 20; i++) {
         await gesture.moveBy(const Offset(0, 12));
         await tester.pump(_frame);
       }
-      expect(_rect(tester).top, greaterThan(_statusBar));
+      expect(_rect(tester).top, greaterThan(192));
       expect(_rect(tester).width, 800);
       expect(_corner(tester), 28);
       expect(_topPadding(tester), 0);
-      await gesture.moveBy(const Offset(0, -60));
+      await gesture.moveBy(const Offset(0, -180));
       await tester.pump(const Duration(seconds: 1));
       await gesture.up();
       await tester.pumpAndSettle();

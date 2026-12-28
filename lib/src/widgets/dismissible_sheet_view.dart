@@ -767,9 +767,11 @@ class _SheetViewState extends State<_SheetView>
           listenable: arbiter,
           builder: (context, child) {
             final hidden = padsHidden ? arbiter.hiddenExtent : 0.0;
+            final position = max(0.0, _positionOf(arbiter));
             final covered = coverable == null
                 ? 0.0
-                : (coverable - _positionOf(arbiter)).clamp(0.0, coverable);
+                : coverable *
+                    (1 - min(1, position / _pageDistance(arbiter, coverable)));
             // One that is narrower than the page it becomes is further from
             // what is unsafe on its left and right.
             final inset = coverable == null ? 0.0 : arbiter.inset;
@@ -794,6 +796,16 @@ class _SheetViewState extends State<_SheetView>
       },
     );
   }
+
+  /// How far before a full page a sheet starts to become one, so that it loses
+  /// its corners and pads what it will cover ([covered]) little by little.
+  double _pageDistance(_DismissibleArbiter arbiter, double covered) => max(
+        covered,
+        min(
+          arbiter._sheet!.nextOffset,
+          _kFullPageFactor * max(covered, _kFullPageDistance),
+        ),
+      );
 
   Widget _content(
     DismissiblePageScrollController controller,
@@ -885,10 +897,7 @@ class _SheetViewState extends State<_SheetView>
             final position = max(0.0, _positionOf(arbiter));
             // Without a smaller detent it is always a page, and only gets its
             // corners back while it is dragged away.
-            final near = min(
-              arbiter._sheet!.nextOffset,
-              max(covered, _kFullPageDistance),
-            );
+            final near = _pageDistance(arbiter, covered);
             return surface(
               BorderRadiusGeometry.lerp(
                 BorderRadius.zero,

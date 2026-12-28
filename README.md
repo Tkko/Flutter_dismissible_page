@@ -357,7 +357,7 @@ context.showDismissibleSheet<void>(
 ```
 
 - On the way it loses its corners, and on a wide screen it grows from `maxWidth` to the full width.
-- What it covers of the status bar is added to `MediaQuery.padding`, so an `AppBar` or a `SafeArea` moves its content down just in time.
+- The height of the status bar is added to `MediaQuery.padding` little by little on the way up, so an `AppBar` or a `SafeArea` keeps its content clear of it without a jolt.
 - It stays the same route, so its state and scroll position are kept. A pull down from the top of the list makes it a sheet again.
 - A `margin` stays around the page.
 - Detents have fixed sizes, so such a sheet can't start at the size of its content.

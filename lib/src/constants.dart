@@ -61,9 +61,13 @@ const Duration _transitionDuration = Duration(milliseconds: 250);
 
 const Radius _kSheetRadius = Radius.circular(28);
 
-/// How far before a full page a sheet starts to lose its corners, unless what is
-/// at the edge of the screen, such as the status bar, is larger.
+/// The least that counts as the size of what a full page covers at the edge of
+/// the screen, such as the status bar.
 const double _kFullPageDistance = 48;
+
+/// How many times that size before a full page a sheet starts to become one. At
+/// 1, its content would stop below the status bar while the sheet still grows.
+const double _kFullPageFactor = 4;
 
 /// The farthest a sheet moves past its ends, in logical pixels...
 const double _kStretchLimit = 90;

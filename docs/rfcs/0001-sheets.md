@@ -161,8 +161,8 @@ Pixels and fractions can swap order on another screen size, or when the keyboard
 
 `DismissibleSheetDetent.fullPage()` covers all of the space, also the status bar, which every other detent stays clear of.
 
-- **Status bar:** what the sheet covers of it is added to `MediaQuery.padding`, so the content is only laid out again over that last distance.
-- **Corners** go to 0 over the same distance, or over 48 px where there is no status bar.
+- **Status bar:** its height is added to `MediaQuery.padding` little by little, over four times that height (at least 192 px) or from the next smaller detent, whichever is closer. The content is only laid out again over that distance. Over the height of the status bar alone, the content would stop while the sheet still grows.
+- **Corners** go to 0 over the same distance.
 - **Width:** the sheet is laid out as wide as the space, and its content is inset to `maxWidth` until it leaves the next smaller detent. Only a screen wider than `maxWidth` pays for that with a layout per frame.
 - **No stretch:** a page has no room above it to be pulled into.
 

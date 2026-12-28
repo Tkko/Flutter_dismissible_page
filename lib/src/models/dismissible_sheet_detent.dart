@@ -24,9 +24,9 @@ abstract final class DismissibleSheetDetent {
   /// Rests as a page that covers all of the space, also the status bar.
   ///
   /// On the way there the sheet loses its corners, and one that is limited by
-  /// its `maxWidth` gets as wide as the space. What it covers of the status bar
-  /// is added to [MediaQueryData.padding], so an app bar or a [SafeArea] in it
-  /// stays clear of it. A `margin` stays around the page.
+  /// its `maxWidth` gets as wide as the space. The height of the status bar is
+  /// added to [MediaQueryData.padding] little by little, so an app bar or a
+  /// [SafeArea] in it stays clear of it. A `margin` stays around the page.
   const factory DismissibleSheetDetent.fullPage() =
       DismissibleSheetFullPageDetent;
 
