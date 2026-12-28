@@ -18,29 +18,32 @@ Map<String, dynamic> _medianOf(List<dynamic> runs) {
 }
 
 /// Whether frames took too long, other than those that build new content.
-bool _isJanky(Map<String, dynamic> values, int contentBuilds) {
+bool _isSlow(Map<String, dynamic> values, int contentBuilds) {
   num value(String key) => values[key] as num;
   const budget = 1000 / 60;
   return value('missed_frame_build_budget_count') > contentBuilds ||
       value('worst_frame_build_time_millis') > 2 * budget ||
       value('90th_percentile_frame_build_time_millis') > budget ||
       value('90th_percentile_frame_rasterizer_time_millis') > budget ||
-      value('missed_frame_rasterizer_budget_count') > 0 ||
-      value('dropped_frame_count') > contentBuilds;
+      value('missed_frame_rasterizer_budget_count') > 0;
 }
 
 /// Judges a scenario with several runs.
 ///
-/// Jank that comes from the code is there in every run and fails. Stalls of the
-/// machine, which CI has in about every third run, only warn.
+/// Jank that comes from the code is there in every run and fails. Dropped frames
+/// only warn if the frames themselves were fast: CI starts frames late in most
+/// runs. `gaps` in the report tells where.
 String _sheetStatus(List<dynamic> runs, int contentBuilds) {
   // Not the best value of each metric, which can come from different runs.
-  final allJanky = runs.every(
-    (run) => _isJanky(run as Map<String, dynamic>, contentBuilds),
+  final allSlow = runs.every(
+    (run) => _isSlow(run as Map<String, dynamic>, contentBuilds),
   );
-  if (allJanky) return 'FAIL [Jank]';
+  if (allSlow) return 'FAIL [Jank]';
   final median = _medianOf(runs);
-  if (_isJanky(median, contentBuilds)) return 'WARN [Stalls]';
+  if (_isSlow(median, contentBuilds) ||
+      (median['dropped_frame_count'] as num) > contentBuilds) {
+    return 'WARN [Stalls]';
+  }
   const fast = 1000 / 120;
   return (median['90th_percentile_frame_build_time_millis'] as num) <= fast &&
           (median['90th_percentile_frame_rasterizer_time_millis'] as num) <=
