@@ -181,8 +181,8 @@ final class DismissiblePageMotion {
   /// Use this to change some values of a sheet and keep the others.
   const DismissiblePageMotion.sheet({
     this.rebound = const DismissiblePageRebound.spring(
-      stiffness: 250,
-      dampingRatio: 0.85,
+      stiffness: 400,
+      dampingRatio: 0.8,
     ),
     this.exit = const DismissiblePageExit.momentum(),
     this.thresholdHaptics = false,
