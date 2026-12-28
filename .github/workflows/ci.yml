@@ -1,12 +1,9 @@
 name: CI
 
 on:
+  # No paths-ignore: main requires this check, and a PR without it can't merge.
   pull_request:
     branches: [main]
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/**'
-      - 'LICENSE'
   workflow_dispatch:
     inputs:
       platforms:
