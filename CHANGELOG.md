@@ -1,4 +1,4 @@
-## Unreleased
+## 3.1.0
 
 This release adds sheets: modal ones, persistent ones, and sheets that become a page. For existing pages, lists outside of iOS and macOS scroll differently by default, and semantics are fixed, see below.
 

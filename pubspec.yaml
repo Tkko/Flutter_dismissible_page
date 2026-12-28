@@ -1,7 +1,7 @@
 name: dismissible_page
 description: Pages and bottom sheets that are dragged away. Snap points, persistent
   sheets, sheets that become a page, nested scrolling, heroes and springs.
-version: 3.0.1
+version: 3.1.0
 homepage: https://github.com/Tkko/Flutter_dismissible_page
 repository: https://github.com/Tkko/Flutter_dismissible_page
 issue_tracker: https://github.com/Tkko/Flutter_dismissible_page/issues
