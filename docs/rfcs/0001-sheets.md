@@ -29,7 +29,7 @@ It is an engine without UI: apps bring their own surface, handle and header. We 
 **Goals**
 - Closing a sheet from its list works by default, with no setup beyond passing the controller.
 - No dependencies, no Material or Cupertino imports, Flutter 3.27+.
-- No breaking change for `DismissiblePage` users in 3.x.
+- No breaking API change for `DismissiblePage` users in 3.x. The default scrolling of lists in a page does change outside of iOS and macOS, on purpose: one feel for pages and sheets. `DismissiblePageScrollMotion.platform()` keeps the old one.
 
 **Non-goals**
 
