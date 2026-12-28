@@ -84,65 +84,53 @@ class _MusicPageState extends State<MusicPage>
         ),
       );
 
-  /// From 0.0 as a mini player to 1.0 as a full page.
-  double _opennessIn(double height) {
-    if (!_sheet.isAttached || height <= _miniExtent) return 0;
-    return ((_sheet.extent - _miniExtent) / (height - _miniExtent))
-        .clamp(0.0, 1.0);
-  }
-
   @override
   Widget build(BuildContext context) {
     final track = demoTracks[_current];
     return SheetDemoTheme(
       child: Material(
         color: Colors.white,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final height = constraints.maxHeight;
-            return Stack(
-              children: [
-                _Library(
-                  current: track,
-                  bottomPadding: _miniExtent + 12,
-                  onPlay: _play,
+        child: Stack(
+          children: [
+            _Library(
+              current: track,
+              bottomPadding: _miniExtent + 12,
+              onPlay: _play,
+            ),
+            DismissibleSheet(
+              sheetController: _sheet,
+              collapseOnBack: true,
+              semanticLabel: 'Player',
+              detents: [_mini, _full],
+              // The player draws its own corners, which change on the way.
+              style: const DismissibleSheetStyle(
+                borderRadius: BorderRadius.zero,
+              ),
+              builder: (context, controller) => _Player(
+                track: track,
+                sheet: _sheet,
+                controller: controller,
+                playback: _playback,
+                openness: () => _sheet.expansion,
+                onOpen: () => _sheet.animateTo(_full),
+                onClose: () => _sheet.animateTo(_mini),
+                onToggle: _togglePlaying,
+                onSkip: (by) => _play(_current + by),
+                onQueue: _showQueue,
+              ),
+            ),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: ListenableBuilder(
+                listenable: _sheet,
+                builder: (context, child) => FractionalTranslation(
+                  translation: Offset(0, _sheet.expansion * 1.6),
+                  child: child,
                 ),
-                DismissibleSheet(
-                  sheetController: _sheet,
-                  collapseOnBack: true,
-                  semanticLabel: 'Player',
-                  detents: [_mini, _full],
-                  // The player draws its own corners, which change on the way.
-                  style: const DismissibleSheetStyle(
-                    borderRadius: BorderRadius.zero,
-                  ),
-                  builder: (context, controller) => _Player(
-                    track: track,
-                    sheet: _sheet,
-                    controller: controller,
-                    playback: _playback,
-                    openness: () => _opennessIn(height),
-                    onOpen: () => _sheet.animateTo(_full),
-                    onClose: () => _sheet.animateTo(_mini),
-                    onToggle: _togglePlaying,
-                    onSkip: (by) => _play(_current + by),
-                    onQueue: _showQueue,
-                  ),
-                ),
-                Align(
-                  alignment: Alignment.bottomCenter,
-                  child: ListenableBuilder(
-                    listenable: _sheet,
-                    builder: (context, child) => FractionalTranslation(
-                      translation: Offset(0, _opennessIn(height) * 1.6),
-                      child: child,
-                    ),
-                    child: const _Tabs(),
-                  ),
-                ),
-              ],
-            );
-          },
+                child: const _Tabs(),
+              ),
+            ),
+          ],
         ),
       ),
     );

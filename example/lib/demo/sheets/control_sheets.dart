@@ -61,7 +61,6 @@ class _PlayerPageState extends State<PlayerPage> {
                 song: _song,
                 controller: controller,
                 sheet: _sheet,
-                barHeight: barHeight,
                 onExpand: () => _sheet.animateTo(_full),
                 onCollapse: () => _sheet.animateTo(mini),
               ),
@@ -78,7 +77,6 @@ class _Player extends StatelessWidget {
     required this.song,
     required this.controller,
     required this.sheet,
-    required this.barHeight,
     required this.onExpand,
     required this.onCollapse,
   });
@@ -86,43 +84,37 @@ class _Player extends StatelessWidget {
   final int song;
   final ScrollController controller;
   final DismissibleSheetController sheet;
-  final double barHeight;
   final VoidCallback onExpand;
   final VoidCallback onCollapse;
 
   @override
   Widget build(BuildContext context) => Material(
         color: const Color(0xff10251a),
-        child: LayoutBuilder(
-          builder: (context, constraints) => ListenableBuilder(
-            listenable: sheet,
-            builder: (context, _) {
-              final room = constraints.maxHeight - barHeight;
-              final openness = room <= 0
-                  ? 1.0
-                  : ((sheet.extent - barHeight) / room).clamp(0.0, 1.0);
-              return Stack(
-                children: [
+        child: ListenableBuilder(
+          listenable: sheet,
+          builder: (context, _) {
+            final openness = sheet.expansion;
+            return Stack(
+              children: [
+                _layer(
+                  opacity: openness,
+                  child: _FullPlayer(
+                    song: song,
+                    controller: controller,
+                    onCollapse: onCollapse,
+                  ),
+                ),
+                if (openness < 1)
                   _layer(
-                    opacity: openness,
-                    child: _FullPlayer(
-                      song: song,
-                      controller: controller,
-                      onCollapse: onCollapse,
+                    opacity: 1 - openness * 3,
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: _MiniPlayer(song: song, onTap: onExpand),
                     ),
                   ),
-                  if (openness < 1)
-                    _layer(
-                      opacity: 1 - openness * 3,
-                      child: Align(
-                        alignment: Alignment.topCenter,
-                        child: _MiniPlayer(song: song, onTap: onExpand),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
+              ],
+            );
+          },
         ),
       );
 

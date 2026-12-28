@@ -1,4 +1,5 @@
 import 'package:dismissible_page/dismissible_page.dart';
+import 'package:dismissible_page_example/demo/sheets/sheet_scaffold.dart';
 import 'package:dismissible_page_example/demo/theme/demo_text.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -45,6 +46,7 @@ class _SheetLabPageState extends State<SheetLabPage> {
     switch (kind) {
       case SheetKind.snap:
         context.showDismissibleSheet<void>(
+          style: sheetDemoStyle,
           detents: const [DismissibleSheetDetent.fraction(0.3), _half, _full],
           initialDetent: _half,
           semanticLabel: kind.label,
@@ -52,6 +54,7 @@ class _SheetLabPageState extends State<SheetLabPage> {
         );
       case SheetKind.page:
         context.showDismissibleSheet<void>(
+          style: sheetDemoStyle,
           detents: const [
             DismissibleSheetDetent.fraction(0.4),
             DismissibleSheetDetent.fullPage(),
@@ -61,6 +64,7 @@ class _SheetLabPageState extends State<SheetLabPage> {
         );
       case SheetKind.growing:
         context.showDismissibleSheet<void>(
+          style: sheetDemoStyle,
           builder: (_, controller) => _GrowingContent(
             title: kind.label,
             controller: controller,
@@ -68,7 +72,7 @@ class _SheetLabPageState extends State<SheetLabPage> {
         );
       case SheetKind.floating:
         context.showDismissibleSheet<void>(
-          style: DismissibleSheetStyle(
+          style: sheetDemoStyle.copyWith(
             maxExtentFactor: 0.6,
             margin: const EdgeInsets.fromLTRB(12, 0, 12, 28),
             borderRadius: BorderRadius.circular(28),
@@ -78,13 +82,12 @@ class _SheetLabPageState extends State<SheetLabPage> {
         );
       case SheetKind.scaled:
         context.showDismissibleSheet<void>(
-          style: const DismissibleSheetStyle(
-            scaleBackground: true,
-          ),
+          style: sheetDemoStyle.copyWith(scaleBackground: true),
           builder: list,
         );
       case SheetKind.hero:
         context.showDismissibleSheet<void>(
+          style: sheetDemoStyle,
           enableHeroes: true,
           builder: (_, controller) => SheetLabContent(
             title: kind.label,
@@ -95,7 +98,7 @@ class _SheetLabPageState extends State<SheetLabPage> {
       case SheetKind.side:
         context.showDismissibleSheet<void>(
           side: DismissiblePageSide.end,
-          style: const DismissibleSheetStyle(
+          style: sheetDemoStyle.copyWith(
             maxWidth: 320,
             maxExtentFactor: 0.85,
           ),
@@ -103,6 +106,7 @@ class _SheetLabPageState extends State<SheetLabPage> {
         );
       case SheetKind.top:
         context.showDismissibleSheet<void>(
+          style: sheetDemoStyle,
           side: DismissiblePageSide.up,
           builder: (_, __) => SheetLabContent(title: kind.label),
         );

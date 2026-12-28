@@ -107,7 +107,8 @@ class _ShareSheet extends StatelessWidget {
       builder: (_, controller) => _PeopleSheet(controller: controller),
     );
     // This sheet closes with the one on top of it.
-    if (person != null && context.mounted) Navigator.of(context).pop(person);
+    if (person == null || !context.mounted) return;
+    context.closeDismissibleSheet(person);
   }
 
   @override
