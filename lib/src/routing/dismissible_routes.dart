@@ -20,8 +20,8 @@ Widget _fadeTransition(
 /// can reveal it while being dragged away.
 ///
 /// It fades in by default (see [transitionBuilder]) and paints
-/// [backgroundColor] behind the page. [BuildContext.pushTransparentRoute]
-/// pushes one for you.
+/// [backgroundColor] behind the page.
+/// [DismissibleContextExt.pushTransparentRoute] pushes one for you.
 class TransparentRoute<T> extends PageRoute<T> {
   TransparentRoute({
     required this.builder,
