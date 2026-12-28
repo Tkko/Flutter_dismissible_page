@@ -1,12 +1,8 @@
 import 'package:dismissible_page_example/demo/models/demo_settings.dart';
 import 'package:dismissible_page_example/demo/models/models.dart';
-import 'package:dismissible_page_example/demo/pages/dismissible_page_demo.dart';
+import 'package:dismissible_page_example/demo/pages/demo_home.dart';
 import 'package:dismissible_page_example/demo/scenarios/chat.dart';
-import 'package:dismissible_page_example/demo/scenarios/comments_sheet.dart';
 import 'package:dismissible_page_example/demo/scenarios/dismissible_interactive_viewer.dart';
-import 'package:dismissible_page_example/demo/scenarios/music_player.dart';
-import 'package:dismissible_page_example/demo/scenarios/photo_gallery.dart';
-import 'package:dismissible_page_example/demo/scenarios/share_sheet.dart';
 import 'package:dismissible_page_example/demo/scenarios/sheet_lab.dart';
 import 'package:dismissible_page_example/demo/scenarios/shop.dart';
 import 'package:dismissible_page_example/demo/scenarios/today.dart';
@@ -39,16 +35,26 @@ Future<void> dragAndSettle(
   await tester.pumpAndSettle();
 }
 
+Future<void> openTab(WidgetTester tester, String title) async {
+  await tester.tap(
+    find.descendant(
+      of: find.byType(NavigationBar),
+      matching: find.text(title),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
-  testWidgets('home lists every real-world scenario', (tester) async {
-    await pumpApp(tester, const DismissiblePageDemo());
+  testWidgets('the Pages tab lists every scenario', (tester) async {
+    await pumpApp(tester, const DemoHome());
+    await openTab(tester, 'Pages');
 
     for (final title in [
-      'Today stories',
-      'Photo viewer',
-      'Now playing',
       'Product page',
       'Chat thread',
+      'Fade on dismiss',
+      'InteractiveViewer zoom',
     ]) {
       await tester.scrollUntilVisible(
         find.text(title),
@@ -61,11 +67,8 @@ void main() {
 
   testWidgets('the Sheets tab lists every sheet, and opens them',
       (tester) async {
-    await pumpApp(tester, const DismissiblePageDemo());
-    expect(find.text('Properties'), findsOneWidget);
-    await tester.tap(find.text('Sheets'));
-    await tester.pumpAndSettle();
-    expect(find.text('Properties'), findsNothing);
+    await pumpApp(tester, const DemoHome());
+    await openTab(tester, 'Sheets');
     for (final useCase in sheetUseCases) {
       await tester.scrollUntilVisible(
         find.text(useCase.title),
@@ -83,12 +86,10 @@ void main() {
     // The card title on the home screen, and the tooltip of the screen's own
     // back button.
     const screens = {
-      'Today stories': 'Close',
-      'Photo viewer': 'Back',
-      'Now playing': 'Back',
+      'Today': 'Close',
+      'Photos': 'Back',
       'Product page': 'Back',
       'Chat thread': 'Back',
-      'Share sheet': 'Back',
     };
 
     Future<void> openFromHome(WidgetTester tester, String title) async {
@@ -97,6 +98,8 @@ void main() {
         300,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(find.text(title));
+      await tester.pump();
       await tester.tap(find.text(title));
       await tester.pumpAndSettle();
       expect(find.byType(DismissibleScreen), findsOneWidget);
@@ -104,7 +107,11 @@ void main() {
 
     for (final entry in screens.entries) {
       testWidgets('${entry.key}: swipe right and back button', (tester) async {
-        await pumpApp(tester, const DismissiblePageDemo());
+        await pumpApp(tester, const DemoHome());
+        final isPage = const {'Product page', 'Chat thread'}.contains(
+          entry.key,
+        );
+        if (isPage) await openTab(tester, 'Pages');
 
         await openFromHome(tester, entry.key);
         await dragAndSettle(
@@ -132,9 +139,10 @@ void main() {
     await tester.pumpWidget(
       DemoSettings(
         model: settings,
-        child: const MaterialApp(home: DismissiblePageDemo()),
+        child: const MaterialApp(home: DemoHome()),
       ),
     );
+    await openTab(tester, 'Pages');
 
     await tester.scrollUntilVisible(
       find.text('Product page'),
@@ -261,21 +269,6 @@ void main() {
     expect(closing.last, greaterThan(opening.last));
   });
 
-  testWidgets('photo viewer opens and is dragged away', (tester) async {
-    await pumpApp(tester, const PhotoGalleryPage());
-
-    await tester.tap(find.byType(Hero).first);
-    await tester.pumpAndSettle();
-    expect(find.byType(PhotoViewerPage), findsOneWidget);
-
-    await dragAndSettle(
-      tester,
-      find.byType(PhotoViewerPage),
-      const Offset(0, 900),
-    );
-    expect(find.byType(PhotoViewerPage), findsNothing);
-  });
-
   group('a second finger on the zoom page', () {
     Future<(TestGesture, TestGesture)> pullWithTwo(WidgetTester tester) async {
       final navigator = GlobalKey<NavigatorState>();
@@ -325,23 +318,6 @@ void main() {
     });
   });
 
-  testWidgets('now playing closes with its chevron', (tester) async {
-    await pumpApp(tester, const MusicHomePage());
-
-    await tester.tap(
-      find.byIcon(Icons.pause_rounded).first,
-      warnIfMissed: false,
-    );
-    await tester.pump();
-    await tester.tap(find.text('Midnight Drive').last);
-    await tester.pumpAndSettle();
-    expect(find.byType(NowPlayingPage), findsOneWidget);
-
-    await tester.tap(find.byIcon(Icons.keyboard_arrow_down_rounded));
-    await tester.pumpAndSettle();
-    expect(find.byType(NowPlayingPage), findsNothing);
-  });
-
   testWidgets('product page scrolls, then dismisses from the top',
       (tester) async {
     await pumpApp(tester, const ShopPage());
@@ -384,49 +360,6 @@ void main() {
       const Offset(900, 0),
     );
     expect(find.byType(ChatPage), findsNothing);
-  });
-
-  testWidgets('share sheet closes with Cancel and by tapping the scrim',
-      (tester) async {
-    await pumpApp(tester, const ArticlePage());
-
-    await tester.tap(find.byIcon(Icons.ios_share_rounded));
-    await tester.pumpAndSettle();
-    expect(find.byType(ShareSheetPage), findsOneWidget);
-
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(find.byType(ShareSheetPage), findsNothing);
-
-    await tester.tap(find.byIcon(Icons.ios_share_rounded));
-    await tester.pumpAndSettle();
-    await tester.tapAt(const Offset(180, 40));
-    await tester.pumpAndSettle();
-    expect(find.byType(ShareSheetPage), findsNothing);
-  });
-
-  testWidgets('comments sheet scrolls, then closes from the top of its list',
-      (tester) async {
-    await pumpApp(tester, const DismissiblePageDemo());
-    await tester.tap(find.text('Sheets'));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Comments sheet'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Comments sheet'));
-    await tester.pumpAndSettle();
-
-    final list = find.descendant(
-      of: find.byType(CommentsSheet),
-      matching: find.byType(ListView),
-    );
-    await dragAndSettle(tester, list, const Offset(0, -200));
-    await dragAndSettle(tester, list, const Offset(0, 300));
-    expect(find.byType(CommentsSheet), findsOneWidget);
-    await dragAndSettle(tester, list, const Offset(0, 350));
-    expect(find.byType(CommentsSheet), findsNothing);
   });
 
   testWidgets('sheet lab opens and closes every sheet', (tester) async {

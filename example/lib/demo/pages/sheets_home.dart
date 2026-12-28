@@ -1,5 +1,5 @@
 import 'package:dismissible_page_example/demo/demo.dart';
-import 'package:dismissible_page_example/demo/scenarios/comments_sheet.dart';
+import 'package:dismissible_page_example/demo/pages/demo_home.dart';
 import 'package:dismissible_page_example/demo/scenarios/sheet_lab.dart';
 import 'package:dismissible_page_example/demo/sheets/sheet_use_cases.dart';
 import 'package:dismissible_page_example/demo/theme/demo_text.dart';
@@ -15,21 +15,11 @@ class SheetsHome extends StatelessWidget {
     final padding = MediaQuery.paddingOf(context);
     return ListView(
       key: const PageStorageKey('sheets'),
-      padding: EdgeInsets.only(top: padding.top + 12, bottom: 24),
+      padding: EdgeInsets.only(top: padding.top + 16, bottom: 24),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Sheets', style: DemoText.titleLargeMedium),
-              const SizedBox(height: 2),
-              Text(
-                'Drag them, pull their lists, open the keyboard',
-                style: DemoText.bodySmall.copyWith(color: Colors.black54),
-              ),
-            ],
-          ),
+        const HomeHeader(
+          title: 'Sheets',
+          subtitle: 'Drag them, pull their lists, open the keyboard',
         ),
         ScenarioCard(
           title: 'Sheet lab',
@@ -40,14 +30,6 @@ class SheetsHome extends StatelessWidget {
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => const SheetLabPage()),
           ),
-        ),
-        ScenarioCard(
-          title: 'Comments sheet',
-          subtitle: 'A bottom sheet that closes by pulling its list',
-          icon: Icons.mode_comment_rounded,
-          color: const Color(0xff5856d6),
-          tags: const ['Bottom sheet', 'Scrolling content', 'Keyboard'],
-          onTap: () => showCommentsSheet(context),
         ),
         for (final category in SheetCategory.values)
           _CategorySection(category: category),

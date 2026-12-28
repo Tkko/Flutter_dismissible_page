@@ -1,5 +1,5 @@
 import 'package:dismissible_page/dismissible_page.dart';
-import 'package:dismissible_page_example/demo/pages/dismissible_page_demo.dart';
+import 'package:dismissible_page_example/demo/widgets/dismissible_demo.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Wraps a whole screen so it can be dismissed like the native "swipe back".

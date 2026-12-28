@@ -1,27 +1,127 @@
-import 'package:dismissible_page_example/demo/models/models.dart';
 import 'package:material_ui/material_ui.dart';
 
 class DemoPhoto {
-  const DemoPhoto(this.url, this.title, this.place);
+  const DemoPhoto(this.name, this.title, this.place);
 
-  final String url;
+  /// Its file in `assets/photos`.
+  final String name;
   final String title;
   final String place;
+
+  String get asset => 'assets/photos/$name.webp';
 }
 
 final demoPhotos = <DemoPhoto>[
-  DemoPhoto(DismissiblePageModel.naturePhotos[0], 'Alpine lake', 'Dolomites'),
-  DemoPhoto(DismissiblePageModel.foodPhotos[0], 'Charcoal steak', 'Lisbon'),
-  DemoPhoto(DismissiblePageModel.naturePhotos[1], 'Golden valley', 'Yosemite'),
-  DemoPhoto(DismissiblePageModel.foodPhotos[1], 'Fresh salad', 'Tbilisi'),
-  DemoPhoto(
-    DismissiblePageModel.naturePhotos[2],
+  const DemoPhoto('alpine_lake', 'Alpine lake', 'Dolomites'),
+  const DemoPhoto('steak', 'Charcoal steak', 'Lisbon'),
+  const DemoPhoto('golden_valley', 'Golden valley', 'Yosemite'),
+  const DemoPhoto('salad', 'Fresh salad', 'Tbilisi'),
+  const DemoPhoto(
+    'forest_path',
     'Forest path',
     'Black Forest',
   ),
-  DemoPhoto(DismissiblePageModel.foodPhotos[2], 'Spiced bowl', 'Marrakesh'),
-  DemoPhoto(DismissiblePageModel.naturePhotos[3], 'Misty ridge', 'Lofoten'),
-  DemoPhoto(DismissiblePageModel.foodPhotos[3], 'Ramen night', 'Osaka'),
+  const DemoPhoto('pizza_board', 'Spiced bowl', 'Marrakesh'),
+  const DemoPhoto('misty_ridge', 'Misty ridge', 'Lofoten'),
+  const DemoPhoto('pancakes', 'Ramen night', 'Osaka'),
+];
+
+const _boats = DemoPhoto('boats', 'Rowing out', 'Braies');
+const _beach = DemoPhoto('beach', 'First light', 'Tulum');
+const _stars = DemoPhoto('milky_way', 'Milky Way', 'Alps');
+const _falls = DemoPhoto('waterfall', 'The falls', 'Oregon');
+const _road = DemoPhoto('red_road', 'Red road', 'Nevada');
+const _woods = DemoPhoto('tall_trees', 'Tall trees', 'Sintra');
+const _city = DemoPhoto('chicago', 'Lake Michigan', 'Chicago');
+const _avenue = DemoPhoto('avenue', 'Avenue', 'New York');
+const _sunrise = DemoPhoto('sunrise', 'Sunrise', 'New York');
+const _coffee = DemoPhoto('flat_white', 'Flat white', 'Porto');
+const _pizza = DemoPhoto('pizza', 'Friday pizza', 'Naples');
+const _pug = DemoPhoto('pug', 'Biscuit', 'Home');
+const _cat = DemoPhoto('cat', 'Miso', 'Home');
+const _dusk = DemoPhoto('dusk', 'Violet hour', 'Izu');
+const _meadow = DemoPhoto('meadow', 'Fairy Glen', 'Isle of Skye');
+const _granite = DemoPhoto('granite', 'El Capitan', 'Yosemite');
+const _cafe = DemoPhoto('cafe', 'Corner cafe', 'Berlin');
+
+/// The camera roll of the photo viewer.
+final galleryPhotos = <DemoPhoto>[
+  _boats, _pug, _stars, _coffee, _falls, _city, _beach, _pizza, _road, //
+  _cat, _woods, _sunrise, _meadow, _cafe, _dusk, _avenue, _granite,
+];
+
+/// Somebody who posted a few pictures today.
+class DemoAuthor {
+  const DemoAuthor(this.name, this.photos);
+
+  final String name;
+  final List<DemoPhoto> photos;
+
+  String get tag => 'author-$name';
+}
+
+final demoAuthors = <DemoAuthor>[
+  const DemoAuthor('Nina', [_beach, _dusk, _boats]),
+  const DemoAuthor('Luka', [_stars, _road]),
+  const DemoAuthor('Sophie', [_coffee, _pizza, _cafe]),
+  const DemoAuthor('Marco', [_pug, _cat]),
+  const DemoAuthor('Aiko', [_falls, _woods, _meadow]),
+  const DemoAuthor('Omar', [_city, _sunrise, _avenue]),
+];
+
+/// A vertical video. The demo has no video player, so a slow camera move over a
+/// picture stands in for one.
+class DemoClip {
+  const DemoClip(
+    this.photo,
+    this.author,
+    this.caption,
+    this.sound, {
+    required this.likes,
+  });
+
+  final DemoPhoto photo;
+  final String author;
+  final String caption;
+  final String sound;
+  final String likes;
+}
+
+final demoClips = <DemoClip>[
+  const DemoClip(
+    _falls,
+    'aiko.outside',
+    'Woke up at 5 for this and it was worth it',
+    'Low Tide · Paper Planes',
+    likes: '48.2K',
+  ),
+  const DemoClip(
+    _boats,
+    'nina.travels',
+    'Rent the boat. Always rent the boat.',
+    'Sunday Atlas · Golden Hour',
+    likes: '12.9K',
+  ),
+  const DemoClip(
+    _city,
+    'omar.fromabove',
+    'Chicago, two minutes before the lights came on',
+    'Neon Harbor · Midnight Drive',
+    likes: '31.4K',
+  ),
+];
+
+const demoComments = <(String, String, String)>[
+  ('luka.b', 'The way the light hits the bridge', '2h'),
+  ('sophie.m', 'Adding this to the list right now', '2h'),
+  ('marco', 'Is it always this empty in the morning?', '3h'),
+  ('mira.k', 'I was there last week and saw only fog', '4h'),
+  ('jonas_w', 'What lens is this?', '5h'),
+  ('dario', 'My knees hurt just looking at that trail', '5h'),
+  ('lena', 'The sound choice is perfect', '6h'),
+  ('omar.fromabove', 'Now do it with a drone', '7h'),
+  ('tornike', 'Smooth from the first frame to the last', '8h'),
+  ('priya', 'Sending this to everyone I know', '9h'),
 ];
 
 class DemoProduct {
@@ -32,7 +132,7 @@ class DemoProduct {
   final int price;
   final String blurb;
 
-  String get tag => 'product-${photo.url}';
+  String get tag => 'product-${photo.name}';
 }
 
 final demoProducts = <DemoProduct>[
@@ -212,7 +312,7 @@ class DemoStory {
   final DemoPhoto photo;
   final List<String> paragraphs;
 
-  String get tag => 'story-${photo.url}';
+  String get tag => 'story-${photo.name}';
 }
 
 final demoStories = <DemoStory>[

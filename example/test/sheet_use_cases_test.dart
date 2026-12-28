@@ -35,7 +35,7 @@ Future<void> pumpHost(
         child: Directionality(textDirection: direction, child: child!),
       ),
       home: ScrollConfiguration(
-        behavior: MyCustomScrollBehavior(),
+        behavior: const DemoScrollBehavior(),
         child: Scaffold(
           body: Builder(
             builder: (context) => Center(

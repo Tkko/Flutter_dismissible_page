@@ -121,7 +121,7 @@ class _FadeDismissContent extends StatelessWidget {
           const SizedBox(height: 16),
           ClipRRect(
             borderRadius: BorderRadius.circular(20),
-            child: SizedBox(height: 220, child: DemoImage(photo.url)),
+            child: SizedBox(height: 220, child: DemoImage(photo.asset)),
           ),
           const SizedBox(height: 16),
           const Text(

@@ -1,132 +1,98 @@
 import 'package:dismissible_page/dismissible_page.dart';
 import 'package:dismissible_page_example/demo/models/models.dart';
-import 'package:dismissible_page_example/demo/pages/dismissible_page_demo.dart';
+import 'package:dismissible_page_example/demo/widgets/dismissible_demo.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:dismissible_page_example/demo/theme/demo_text.dart';
 
-/// Interactive gallery showcasing all possible child widget scenarios
-/// inside a [DismissiblePage]:
-/// 1. Non-scrollable content (Image / Card / Layout)
-/// 2. Basic ListView (vertical scrolling)
-/// 3. CustomScrollView with Slivers (SliverAppBar, SliverGrid, SliverList)
-/// 4. Horizontal PageView with PageScrollPhysics
-/// 5. GridView (2D grid layout)
-/// 6. TabBarView with multiple independent scrollable tabs
+/// Opens a page for every kind of content that a [DismissiblePage] works with.
 class ShowcaseGallery extends StatelessWidget {
   const ShowcaseGallery({required this.pageModel, super.key});
 
   final DismissiblePageModel pageModel;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Child Widget Scenarios',
-                style: DemoText.heading,
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Any content', style: DemoText.subheading),
+            const SizedBox(height: 8),
+            Material(
+              color: Colors.white,
+              elevation: 2,
+              shadowColor: Colors.black12,
+              borderRadius: BorderRadius.circular(18),
+              clipBehavior: Clip.antiAlias,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(
+                  children: [
+                    _ShowcaseTile(
+                      title: 'Nothing to scroll',
+                      subtitle: 'Drag it from anywhere',
+                      heroTag: 'showcase-1',
+                      icon: Icons.image_outlined,
+                      color: const Color(0xff5c6bc0),
+                      page: NonScrollableShowcasePage(pageModel: pageModel),
+                    ),
+                    _ShowcaseTile(
+                      title: 'ListView',
+                      subtitle: 'Pull it down from its top',
+                      heroTag: 'showcase-2',
+                      icon: Icons.view_agenda_outlined,
+                      color: const Color(0xff26a69a),
+                      page: ListViewShowcasePage(pageModel: pageModel),
+                    ),
+                    _ShowcaseTile(
+                      title: 'Slivers',
+                      subtitle: 'An app bar, a grid and a list in one view',
+                      heroTag: 'showcase-3',
+                      icon: Icons.layers_outlined,
+                      color: const Color(0xffef5350),
+                      page: SliversShowcasePage(pageModel: pageModel),
+                    ),
+                    _ShowcaseTile(
+                      title: 'PageView',
+                      subtitle: 'Swipe on past its first or last page',
+                      heroTag: 'showcase-4',
+                      icon: Icons.view_carousel_outlined,
+                      color: const Color(0xffab47bc),
+                      page: PageViewShowcasePage(pageModel: pageModel),
+                    ),
+                    _ShowcaseTile(
+                      title: 'GridView',
+                      subtitle: 'Works like a list',
+                      heroTag: 'showcase-5',
+                      icon: Icons.grid_view_outlined,
+                      color: const Color(0xffff7043),
+                      page: GridViewShowcasePage(pageModel: pageModel),
+                    ),
+                    _ShowcaseTile(
+                      title: 'Tabs',
+                      subtitle: 'Each tab keeps its own scroll position',
+                      heroTag: 'showcase-6',
+                      icon: Icons.tab_outlined,
+                      color: const Color(0xff42a5f5),
+                      page: TabBarViewShowcasePage(pageModel: pageModel),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                'Verify seamless dismiss coordination across all widget types',
-                style: DemoText.caption.copyWith(color: Colors.black54),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
-        _ShowcaseCard(
-          title: '1. Non-Scrollable Widget',
-          subtitle: 'Static card/image driven directly by root Pan gestures',
-          heroTag: 'showcase-1',
-          icon: Icons.image_outlined,
-          color: const Color(0xff5c6bc0),
-          onTap: () {
-            context.pushTransparentRoute(
-              NonScrollableShowcasePage(pageModel: pageModel),
-            );
-          },
-        ),
-        _ShowcaseCard(
-          title: '2. Standard ListView',
-          subtitle:
-              'Single-axis list view with edge dismissal and mid-drag lock',
-          heroTag: 'showcase-2',
-          icon: Icons.view_agenda_outlined,
-          color: const Color(0xff26a69a),
-          onTap: () {
-            context.pushTransparentRoute(
-              ListViewShowcasePage(pageModel: pageModel),
-            );
-          },
-        ),
-        _ShowcaseCard(
-          title: '3. CustomScrollView & Slivers',
-          subtitle:
-              'Floating SliverAppBar, SliverGrid, and SliverList combined',
-          heroTag: 'showcase-3',
-          icon: Icons.layers_outlined,
-          color: const Color(0xffef5350),
-          onTap: () {
-            context.pushTransparentRoute(
-              SliversShowcasePage(pageModel: pageModel),
-            );
-          },
-        ),
-        _ShowcaseCard(
-          title: '4. Horizontal PageView',
-          subtitle:
-              'Multi-card carousel with page snapping and start/end edge dismiss',
-          heroTag: 'showcase-4',
-          icon: Icons.view_carousel_outlined,
-          color: const Color(0xffab47bc),
-          onTap: () {
-            context.pushTransparentRoute(
-              PageViewShowcasePage(pageModel: pageModel),
-            );
-          },
-        ),
-        _ShowcaseCard(
-          title: '5. GridView',
-          subtitle: '2-column responsive grid view with pull-to-dismiss',
-          heroTag: 'showcase-5',
-          icon: Icons.grid_view_outlined,
-          color: const Color(0xffff7043),
-          onTap: () {
-            context.pushTransparentRoute(
-              GridViewShowcasePage(pageModel: pageModel),
-            );
-          },
-        ),
-        _ShowcaseCard(
-          title: '6. TabBarView (Multi-Tab)',
-          subtitle: 'Nested tabs with independent scroll positions',
-          heroTag: 'showcase-6',
-          icon: Icons.tab_outlined,
-          color: const Color(0xff42a5f5),
-          onTap: () {
-            context.pushTransparentRoute(
-              TabBarViewShowcasePage(pageModel: pageModel),
-            );
-          },
-        ),
-      ],
-    );
-  }
+      );
 }
 
-class _ShowcaseCard extends StatelessWidget {
-  const _ShowcaseCard({
+class _ShowcaseTile extends StatelessWidget {
+  const _ShowcaseTile({
     required this.title,
     required this.subtitle,
     required this.heroTag,
     required this.icon,
     required this.color,
-    required this.onTap,
+    required this.page,
   });
 
   final String title;
@@ -134,61 +100,18 @@ class _ShowcaseCard extends StatelessWidget {
   final String heroTag;
   final IconData icon;
   final Color color;
-  final VoidCallback onTap;
+  final Widget page;
 
   @override
-  Widget build(BuildContext context) {
-    final card = Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
-      elevation: 2,
-      shadowColor: Colors.black12,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
-            children: [
-              ShowcaseIcon(
-                tag: heroTag,
-                icon: icon,
-                color: color,
-                size: 44,
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: DemoText.bodyStrong,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: DemoText.label.copyWith(color: Colors.black54),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(
-                Icons.arrow_forward_ios_rounded,
-                size: 14,
-                color: Colors.black26,
-              ),
-            ],
-          ),
+  Widget build(BuildContext context) => ListTile(
+        onTap: () => context.pushTransparentRoute(page),
+        leading: ShowcaseIcon(tag: heroTag, icon: icon, color: color),
+        title: Text(title, style: DemoText.bodyStrong),
+        subtitle: Text(
+          subtitle,
+          style: DemoText.label.copyWith(color: Colors.black54),
         ),
-      ),
-    );
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-      child: card,
-    );
-  }
+      );
 }
 
 /// The tinted icon tile of a gallery card. It is a [Hero], so it flies from
@@ -298,12 +221,12 @@ class NonScrollableShowcasePage extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 const Text(
-                  'Non-Scrollable Widget',
+                  'Nothing to scroll',
                   style: DemoText.heading,
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'This is a simple Column/Container. Drag anywhere on the card or background to dismiss the route.',
+                  'Drag the card or the space around it to close this page.',
                   textAlign: TextAlign.center,
                   style: DemoText.caption.copyWith(color: Colors.black54),
                 ),
@@ -352,7 +275,7 @@ class ListViewShowcasePage extends StatelessWidget {
             color: Color(0xff26a69a),
           ),
           title: const Text(
-            'ListView Showcase',
+            'ListView',
             style: DemoText.subheading,
           ),
         ),
@@ -374,8 +297,8 @@ class ListViewShowcasePage extends StatelessWidget {
               title: Text('List Item $index'),
               subtitle: Text(
                 index == 0
-                    ? 'Drag downward from here to dismiss'
-                    : 'Mid-list drag scrolls content normally',
+                    ? 'Pull down from here to close the page'
+                    : 'Scrolls first, until the list is at its top',
               ),
             );
           },
@@ -412,7 +335,7 @@ class SliversShowcasePage extends StatelessWidget {
               backgroundColor: const Color(0xffef5350),
               flexibleSpace: FlexibleSpaceBar(
                 title: const Text(
-                  'Slivers Showcase',
+                  'Slivers',
                   style: DemoText.lead,
                 ),
                 background: Container(
@@ -433,7 +356,7 @@ class SliversShowcasePage extends StatelessWidget {
               child: Padding(
                 padding: EdgeInsets.all(16),
                 child: Text(
-                  'SliverGrid Section',
+                  'SliverGrid',
                   style: DemoText.lead,
                 ),
               ),
@@ -461,7 +384,7 @@ class SliversShowcasePage extends StatelessWidget {
               child: Padding(
                 padding: EdgeInsets.all(16),
                 child: Text(
-                  'SliverList Section',
+                  'SliverList',
                   style: DemoText.lead,
                 ),
               ),
@@ -470,8 +393,9 @@ class SliversShowcasePage extends StatelessWidget {
               delegate: SliverChildBuilderDelegate(
                 (context, index) => ListTile(
                   title: Text('Sliver Row $index'),
-                  subtitle:
-                      const Text('Coordinates with DismissiblePage physics'),
+                  subtitle: const Text(
+                    'Scrolls, and pulls the page down from the top',
+                  ),
                 ),
                 childCount: 20,
               ),
@@ -517,7 +441,7 @@ class _PageViewShowcasePageState extends State<PageViewShowcasePage> {
             color: Color(0xffab47bc),
           ),
           title: Text(
-            'PageView Showcase (Page ${_currentPage + 1}/3)',
+            'PageView, ${_currentPage + 1} of 3',
             style: DemoText.lead,
           ),
         ),
@@ -553,8 +477,8 @@ class _PageViewShowcasePageState extends State<PageViewShowcasePage> {
                       padding: const EdgeInsets.symmetric(horizontal: 24),
                       child: Text(
                         index == 0
-                            ? 'Swipe left for next page.\nSwipe right to dismiss!'
-                            : 'Swipe between pages normally.',
+                            ? 'Swipe left for the next page,\nor right to close this one'
+                            : 'Swipe between pages',
                         textAlign: TextAlign.center,
                         style:
                             DemoText.bodySmall.copyWith(color: Colors.black54),
@@ -591,7 +515,7 @@ class GridViewShowcasePage extends StatelessWidget {
             color: Color(0xffff7043),
           ),
           title: const Text(
-            'GridView Showcase',
+            'GridView',
             style: DemoText.subheading,
           ),
         ),
@@ -653,7 +577,7 @@ class TabBarViewShowcasePage extends StatelessWidget {
               color: Color(0xff42a5f5),
             ),
             title: const Text(
-              'TabBarView Showcase',
+              'Tabs',
               style: DemoText.subheading,
             ),
             bottom: const TabBar(
@@ -670,7 +594,7 @@ class TabBarViewShowcasePage extends StatelessWidget {
                 itemBuilder: (context, index) => ListTile(
                   leading: const Icon(Icons.feed),
                   title: Text('Feed Post #$index'),
-                  subtitle: const Text('Pull down at top to dismiss'),
+                  subtitle: const Text('Pull down from the top to close'),
                 ),
               ),
               ListView.builder(

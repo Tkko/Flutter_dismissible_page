@@ -16,12 +16,17 @@ class ExpandingHero extends StatelessWidget {
     required this.tag,
     required this.child,
     this.radius = 0,
+    this.staysInPlace = false,
     super.key,
   });
 
   final Object tag;
   final Widget child;
   final double radius;
+
+  /// Whether this side can still be seen after it flew away. For a page that can
+  /// be left through the hero of another card, which leaves this one behind.
+  final bool staysInPlace;
 
   /// Marks the shuttle so tests can read its radius during a flight.
   static const shuttleKey = ValueKey('expanding-hero-shuttle');
@@ -31,6 +36,7 @@ class ExpandingHero extends StatelessWidget {
     return Hero(
       tag: tag,
       flightShuttleBuilder: _buildShuttle,
+      placeholderBuilder: staysInPlace ? (_, __, child) => child : null,
       child: _RoundedChild(radius: radius, child: child),
     );
   }
