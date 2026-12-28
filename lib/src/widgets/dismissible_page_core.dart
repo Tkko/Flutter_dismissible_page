@@ -788,9 +788,11 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
         );
 
         // Assistive technologies get the swipe-to-dismiss action, and the
-        // page a label when it is given one.
+        // page a label when it is given one. The content keeps its own nodes, or
+        // a lone button would merge into the page and become as large as it.
         return Semantics(
           container: true,
+          explicitChildNodes: true,
           label: widget.semanticLabel,
           onDismiss: widget.direction == DismissiblePageDismissDirection.none
               ? null
