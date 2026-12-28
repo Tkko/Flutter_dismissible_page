@@ -217,7 +217,9 @@ void main() {
         await recorder.frame();
         home.showDismissibleSheet<void>(
           enableHeroes: heroes,
-          scaleBackground: true,
+          style: const DismissibleSheetStyle(
+            scaleBackground: true,
+          ),
           builder: (_, c) => _list(c),
         );
         recorder.tracks.add(
@@ -242,7 +244,8 @@ void main() {
       recorder.expectSmooth();
     });
 
-    for (final after in [60, 1000]) {
+    // Until it is open, it could be the second tap of a double tap.
+    for (final after in [300, 1000]) {
       testWidgets('closes from a tap outside $after ms after it opened',
           (tester) async {
         final home = await _pumpHome(tester);
@@ -281,7 +284,9 @@ void main() {
       testWidgets('is stretched, $name', (tester) async {
         final home = await _pumpHome(tester);
         home.showDismissibleSheet<void>(
-          maxExtentFactor: 0.6,
+          style: const DismissibleSheetStyle(
+            maxExtentFactor: 0.6,
+          ),
           builder: (_, c) => content(c),
         );
         await tester.pumpAndSettle();

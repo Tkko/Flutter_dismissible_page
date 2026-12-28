@@ -106,19 +106,22 @@ class _DismissibleArbiter extends ChangeNotifier {
       _stop = sheet.nearest(sheet.extent - visible);
     }
     if (isBusy) {
-      if (_isDragging && old != null) _keepUnderFinger(old, sheet);
+      if (_isDragging && old != null) _keepInPlace(old, sheet);
       return;
     }
     if (isAnimating) {
       // The keyboard changes the space with every frame. The sheet keeps its
       // speed, or it would stand still until the keyboard does.
-      if (_animationTargetOffset == restOffset) return;
+      final hasMoved = old != null && _keepInPlace(old, sheet);
+      if (!hasMoved && _animationTargetOffset == restOffset) return;
       _afterBuild(() {
         if (isBusy) return;
         final velocity = isAnimating
             ? (_animationTargetOffset - _animationStartOffset) *
                 _animationController.velocity
             : Offset.zero;
+        // It can be there already, and then nothing else ends the old one.
+        _animationController.stop();
         _animateTo(restOffset, velocity);
       });
     } else if (isAwayFromRest) {
@@ -127,15 +130,17 @@ class _DismissibleArbiter extends ChangeNotifier {
     }
   }
 
-  // Offsets count from fully open. When the app gives a dragged sheet other
-  // detents, that can be another size, but the finger is still where it was.
-  void _keepUnderFinger(_SheetStops old, _SheetStops sheet) {
+  // Offsets count from fully open. When the app gives a sheet that is dragged or
+  // moves other detents, that can be another size, but the sheet stays where it
+  // is on the screen. Returns whether its offset had to change for that.
+  bool _keepInPlace(_SheetStops old, _SheetStops sheet) {
     // Another space, as with the keyboard, moves the edge of the sheet as well.
-    if (old.space != sheet.space || old.toward != sheet.toward) return;
-    if (sheet.extent == 0 || old.extent == sheet.extent) return;
+    if (old.space != sheet.space || old.toward != sheet.toward) return false;
+    if (sheet.extent == 0 || old.extent == sheet.extent) return false;
     final visible = _sheetSize(sheet) - sheet.along(_dragOffset);
     _dragOffset = sheet.toward * max(0, sheet.extent - visible);
     _afterBuild(notifyListeners);
+    return true;
   }
 
   /// Moves a sheet to the stop at [index]. A drag in progress is cancelled. One
@@ -196,6 +201,14 @@ class _DismissibleArbiter extends ChangeNotifier {
   /// while the sheet still moves does nothing more.
   void handleWheel() {
     if (!isBusy && !isAnimating) step(larger: true);
+  }
+
+  /// Whether a sheet rests at, or goes to, a larger size than its smallest.
+  bool get isExpanded {
+    final sheet = _sheet;
+    return sheet != null &&
+        !_isExiting &&
+        sheet.stops[_stop].offset < sheet.lowest;
   }
 
   /// How much of a sheet its detents hide. Leaving the screen adds nothing.

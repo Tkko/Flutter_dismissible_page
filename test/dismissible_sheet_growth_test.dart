@@ -322,7 +322,9 @@ void main() {
           MaterialApp(
             home: DismissibleSheet(
               side: side,
-              margin: const EdgeInsets.all(12),
+              style: const DismissibleSheetStyle(
+                margin: EdgeInsets.all(12),
+              ),
               detents: const [_page],
               builder: _list,
             ),
@@ -461,5 +463,159 @@ void main() {
       await tester.pumpAndSettle();
       expect(_visible(tester), 320);
     });
+  });
+
+  group('cutouts at the sides of the screen', () {
+    Future<EdgeInsets Function()> open(
+      WidgetTester tester, {
+      DismissiblePageSide side = DismissiblePageSide.down,
+      DismissibleSheetStyle style = const DismissibleSheetStyle(),
+      List<DismissibleSheetDetent>? detents,
+      DismissibleSheetController? sheet,
+    }) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(844, 390)
+        ..padding = const FakeViewPadding(left: 47, right: 47, bottom: 21);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const MaterialApp(home: Text('Home')));
+      tester.element(find.text('Home')).showDismissibleSheet<void>(
+            side: side,
+            style: style,
+            detents: detents,
+            sheetController: sheet,
+            builder: (_, __) => const Material(
+              child: SizedBox(key: _sheet, width: 2000, height: 100),
+            ),
+          );
+      await tester.pumpAndSettle();
+      return () => MediaQuery.paddingOf(tester.element(find.byKey(_sheet)));
+    }
+
+    testWidgets('are no padding for a sheet beside them', (tester) async {
+      final padding = await open(tester);
+      expect(tester.getRect(find.byKey(_sheet)).left, 102);
+      expect(padding(), const EdgeInsets.only(bottom: 21));
+    });
+
+    testWidgets('are padding for a sheet that covers them', (tester) async {
+      final padding = await open(
+        tester,
+        style: const DismissibleSheetStyle(maxWidth: double.infinity),
+      );
+      expect(padding(), const EdgeInsets.fromLTRB(47, 0, 47, 21));
+    });
+
+    testWidgets('are less padding with a margin', (tester) async {
+      final padding = await open(
+        tester,
+        style: const DismissibleSheetStyle(
+          maxWidth: double.infinity,
+          margin: EdgeInsets.fromLTRB(20, 0, 60, 0),
+        ),
+      );
+      expect(padding(), const EdgeInsets.fromLTRB(27, 0, 0, 21));
+    });
+
+    testWidgets('count at the edge of a side sheet only', (tester) async {
+      final padding = await open(
+        tester,
+        side: DismissiblePageSide.end,
+        style: const DismissibleSheetStyle(margin: EdgeInsets.only(bottom: 9)),
+      );
+      expect(padding(), const EdgeInsets.only(right: 47, bottom: 12));
+    });
+
+    testWidgets('become padding as a sheet becomes a page', (tester) async {
+      const small = DismissibleSheetDetent.fraction(0.4);
+      const page = DismissibleSheetDetent.fullPage();
+      final sheet = DismissibleSheetController();
+      addTearDown(sheet.dispose);
+      final padding =
+          await open(tester, detents: const [small, page], sheet: sheet);
+      expect(padding().left, 0);
+      sheet.animateTo(page);
+      await tester.pumpAndSettle();
+      expect(padding().left, 47);
+      expect(padding().right, 47);
+    });
+  });
+
+  group('the edge color', () {
+    const color = Color(0xFF00FF00);
+
+    // Content that keeps its size, whatever height it gets.
+    for (final (side, alignment, pull, spot) in [
+      (
+        DismissiblePageSide.down,
+        Alignment.topCenter,
+        const Offset(0, -20),
+        const Offset(400, 598),
+      ),
+      (
+        DismissiblePageSide.up,
+        Alignment.bottomCenter,
+        const Offset(0, 20),
+        const Offset(400, 1),
+      ),
+      (
+        DismissiblePageSide.end,
+        Alignment.centerLeft,
+        const Offset(-20, 0),
+        const Offset(798, 300),
+      ),
+    ]) {
+      testWidgets('fills the gap of a pulled sheet at ${side.name}',
+          (tester) async {
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = const Size(800, 600);
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(const MaterialApp(home: Text('Home')));
+        tester.element(find.text('Home')).showDismissibleSheet<void>(
+              side: side,
+              style: const DismissibleSheetStyle(edgeColor: color),
+              builder: (_, __) => Align(
+                alignment: alignment,
+                widthFactor: 1,
+                heightFactor: 1,
+                child: const SizedBox(
+                  key: _sheet,
+                  width: 300,
+                  height: 300,
+                  child: ColoredBox(color: Color(0xFFFF0000)),
+                ),
+              ),
+            );
+        await tester.pumpAndSettle();
+        Future<Color> pixel() async {
+          final image = await tester.runAsync(
+            () => captureImage(tester.element(find.byType(MaterialApp))),
+          );
+          final data = await tester.runAsync(image!.toByteData);
+          final i = (spot.dy.toInt() * image.width + spot.dx.toInt()) * 4;
+          image.dispose();
+          return Color.fromARGB(
+            data!.getUint8(i + 3),
+            data.getUint8(i),
+            data.getUint8(i + 1),
+            data.getUint8(i + 2),
+          );
+        }
+
+        expect(await pixel(), const Color(0xFFFF0000));
+        final rest = tester.getRect(find.byKey(_sheet));
+        final drag = await tester.startGesture(rest.center);
+        for (var i = 0; i < 6; i++) {
+          await drag.moveBy(pull);
+          await tester.pump();
+        }
+        expect(tester.getRect(find.byKey(_sheet)), isNot(rest));
+        expect(await pixel(), color);
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(await pixel(), const Color(0xFFFF0000));
+      });
+    }
   });
 }

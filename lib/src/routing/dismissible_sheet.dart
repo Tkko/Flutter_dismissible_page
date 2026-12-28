@@ -7,7 +7,7 @@ part of '../dismissible_page.dart';
 /// same sheet without one.
 ///
 /// It is a bottom sheet, unless [side] puts it elsewhere. The sheet is as large
-/// as its content, up to [maxExtentFactor] of the screen, or has the sizes given
+/// as its content, up to [DismissibleSheetStyle.maxExtentFactor] of the screen, or has the sizes given
 /// as [detents]. It stays above the keyboard. It paints no surface: wrap the
 /// content in a `Material` or a [ColoredBox].
 ///
@@ -22,21 +22,13 @@ class DismissibleSheetPage<T> extends Page<T> {
     this.detents,
     this.initialDetent,
     this.sheetController,
-    this.maxExtentFactor = 0.9,
-    this.maxWidth = 640,
-    this.borderRadius,
-    this.margin = EdgeInsets.zero,
+    this.style = const DismissibleSheetStyle(),
     this.enableDrag = true,
-    this.enableStretch = true,
     this.dismissKeyboardOnDrag = false,
     this.enableHeroes = false,
     this.gesture = const DismissiblePageGesture.sheet(),
     this.motion = const DismissiblePageMotion(),
-    this.barrierColor = _kSheetBarrierColor,
-    this.barrierBlur = 0,
-    this.scaleBackground = false,
     this.barrierDismissible = true,
-    this.barrierLabel,
     this.semanticLabel,
     this.transitionDuration = _transitionDuration,
     this.reverseTransitionDuration = _transitionDuration,
@@ -46,12 +38,7 @@ class DismissibleSheetPage<T> extends Page<T> {
     super.restorationId,
     super.canPop,
     super.onPopInvoked,
-  })  : assert(
-          maxExtentFactor > 0 && maxExtentFactor <= 1,
-          'maxExtentFactor must be greater than 0.0 and at most 1.0',
-        ),
-        assert(maxWidth > 0, 'maxWidth must be greater than 0'),
-        assert(barrierBlur >= 0, 'barrierBlur must not be negative');
+  });
 
   /// Builds the content of the sheet.
   final DismissibleSheetBuilder builder;
@@ -76,37 +63,14 @@ class DismissibleSheetPage<T> extends Page<T> {
   /// Moves the sheet from code, and follows it.
   final DismissibleSheetController? sheetController;
 
-  /// The largest the sheet can get without [detents], as a fraction of the
-  /// height of its navigator, or of the width for a side sheet. It never covers
-  /// the status bar.
-  final double maxExtentFactor;
-
-  /// The widest the sheet can get, without its [margin]. A bottom or top sheet
-  /// is centered on a wider screen. The [detents] of a side sheet ignore it, and
-  /// so does [DismissibleSheetDetent.fullPage].
-  final double maxWidth;
-
-  /// The corners the sheet is clipped to, or null for round corners on the
-  /// side that faces the screen. [DismissibleSheetDetent.fullPage] has none.
-  ///
-  /// The clip also cuts off a shadow of the content. [BorderRadius.zero] does
-  /// not clip, so that a `Material` with a shape and an elevation of its own
-  /// can cast one.
-  final BorderRadiusGeometry? borderRadius;
-
-  /// The space around the sheet, for a floating look. The bottom margin stays
-  /// above the keyboard.
-  final EdgeInsetsGeometry margin;
+  /// How large the sheet gets, and how it and the page behind it look.
+  final DismissibleSheetStyle style;
 
   /// Whether the sheet can be dragged, also from a list in it. Without it, the
   /// barrier, the back button and code still close the sheet. With [detents],
   /// what a small one hides is then added to [MediaQueryData.padding], so that
   /// a list without a padding of its own can still show its end.
   final bool enableDrag;
-
-  /// Whether the sheet follows a drag a little past its largest size, and gets
-  /// larger with it. A sheet with [DismissibleSheetDetent.fullPage] does not.
-  final bool enableStretch;
 
   /// Whether the keyboard closes when the sheet starts to move with a drag.
   final bool dismissKeyboardOnDrag;
@@ -129,29 +93,8 @@ class DismissibleSheetPage<T> extends Page<T> {
   /// always on.
   final DismissiblePageMotion motion;
 
-  /// The color behind the sheet. It fades as the sheet is dragged away.
-  final Color barrierColor;
-
-  /// How strongly the page behind the sheet is blurred, as the sigma of
-  /// [ImageFilter.blur]. It fades with the [barrierColor].
-  ///
-  /// Zero, the default, blurs nothing. A blur covers the whole screen, which is
-  /// slow on weak devices.
-  final double barrierBlur;
-
-  /// Whether the page behind a bottom sheet gets smaller while the sheet is
-  /// fully open, like on iOS.
-  ///
-  /// Flutter leaves this out when the page behind is a route with a result type
-  /// of its own, such as `MaterialPageRoute<String>`.
-  final bool scaleBackground;
-
-  /// Whether a tap outside the sheet closes it.
+  /// Whether a tap outside the sheet closes it, once it has opened.
   final bool barrierDismissible;
-
-  /// The label screen readers announce for the barrier. Without it, they can't
-  /// tap the barrier to close the sheet.
-  final String? barrierLabel;
 
   /// The label screen readers announce for the sheet, also when it opens. With
   /// it, they can step through the [detents] too.
@@ -169,12 +112,8 @@ class DismissibleSheetPage<T> extends Page<T> {
         detents: detents,
         initialDetent: initialDetent,
         controller: sheetController,
-        maxExtentFactor: maxExtentFactor,
-        maxWidth: maxWidth,
-        borderRadius: borderRadius,
-        margin: margin,
+        style: style,
         enableDrag: enableDrag,
-        enableStretch: enableStretch,
         dismissKeyboardOnDrag: dismissKeyboardOnDrag,
         gesture: gesture,
         motion: motion,
@@ -231,13 +170,13 @@ mixin _SheetRoute<T> on ModalRoute<T> {
   }
 
   @override
-  Color get barrierColor => _options.barrierColor;
+  Color get barrierColor => _options.style.barrierColor;
 
   @override
   bool get barrierDismissible => _options.barrierDismissible;
 
   @override
-  String? get barrierLabel => _options.barrierLabel;
+  String? get barrierLabel => _options.style.barrierLabel;
 
   @override
   Duration get transitionDuration => _options.transitionDuration;
@@ -280,12 +219,72 @@ mixin _SheetRoute<T> on ModalRoute<T> {
     super.dispose();
   }
 
+  // Like the set of [ModalRoute], which is private.
+  final _popEntries = <PopEntry<Object?>>{};
+
+  @override
+  void registerPopEntry(PopEntry<Object?> popEntry) {
+    _popEntries.add(popEntry);
+    super.registerPopEntry(popEntry);
+  }
+
+  @override
+  void unregisterPopEntry(PopEntry<Object?> popEntry) {
+    _popEntries.remove(popEntry);
+    super.unregisterPopEntry(popEntry);
+  }
+
+  // Whether [entry] only blocks a pop to go back a step in a navigator of the
+  // content, and that step doesn't block it either.
+  static bool _isStep(PopEntry<Object?> entry) {
+    if (entry.canPopNotifier.value || entry is! State) return false;
+    final context = (entry as State).context;
+    var isHandler = false;
+    context.visitAncestorElements((parent) {
+      isHandler = parent.widget is NavigatorPopHandler;
+      return false;
+    });
+    if (!isHandler) return false;
+    NavigatorState? steps;
+    void find(Element element) {
+      if (steps != null) return;
+      if (element case StatefulElement(:final NavigatorState state)) {
+        steps = state;
+      } else {
+        element.visitChildElements(find);
+      }
+    }
+
+    context.visitChildElements(find);
+    Route<Object?>? step;
+    // This only looks at the first route, and pops nothing.
+    steps?.popUntil((route) {
+      step = route;
+      return true;
+    });
+    return step != null && step!.popDisposition != RoutePopDisposition.doNotPop;
+  }
+
   // A swipe does what the back button does. A PopScope that blocks it is told
   // about it, so it can ask for a confirmation, and a local history entry goes
   // before the sheet.
-  bool _mayLeave() {
+  //
+  // Only the back button goes back a step in a navigator of the content. A swipe
+  // moves the whole sheet, so that is what leaves.
+  bool _mayLeave({bool isBack = false}) {
     if (popDisposition == RoutePopDisposition.doNotPop) {
-      onPopInvokedWithResult(false, null);
+      final page = settings;
+      final steps = {if (!isBack) ..._popEntries.where(_isStep)};
+      final isBlocked = steps.isEmpty ||
+          page is Page && !page.canPop ||
+          _popEntries.any(
+            (entry) => !entry.canPopNotifier.value && !steps.contains(entry),
+          );
+      if (!isBlocked) return isCurrent ? !isFirst : page is! Page;
+      for (final entry in _popEntries.difference(steps)) {
+        entry.onPopInvokedWithResult(false, null);
+      }
+      if (page is Page) page.onPopInvoked(false, null);
       return false;
     }
     // A route with a page can't be removed from below another one.
@@ -333,11 +332,18 @@ mixin _SheetRoute<T> on ModalRoute<T> {
   }
 
   void _goBack() {
-    if (isCurrent && _mayLeave()) {
+    if (isCurrent && _mayLeave(isBack: true)) {
       _close();
     } else {
       _viewKey.currentState?._endBack();
     }
+  }
+
+  // The second tap of a double tap on what opens the sheet lands on the barrier,
+  // and would close the sheet again.
+  void _handleBarrierTap() {
+    if (animation!.status == AnimationStatus.forward) return;
+    _viewKey.currentState?._arbiter?.dismiss();
   }
 
   void _comeBack() {
@@ -349,9 +355,9 @@ mixin _SheetRoute<T> on ModalRoute<T> {
   /// resolution, and only shrinks the image from about 6 physical pixels on. On
   /// a slow phone, a frame then takes about half as long.
   double _blurSigma(double visibility, double pixelRatio) {
-    final sigma = _options.barrierBlur * visibility;
+    final sigma = _options.style.barrierBlur * visibility;
     final least = min(6 / pixelRatio, 3.0);
-    if (sigma >= least || _options.barrierBlur < least) return sigma;
+    if (sigma >= least || _options.style.barrierBlur < least) return sigma;
     return sigma < least / 2 ? 0 : least;
   }
 
@@ -367,11 +373,11 @@ mixin _SheetRoute<T> on ModalRoute<T> {
           final barrier = ModalBarrier(
             color: barrierColor.withValues(alpha: barrierColor.a * visibility),
             dismissible: barrierDismissible,
-            onDismiss: () => _viewKey.currentState?._arbiter?.dismiss(),
+            onDismiss: _handleBarrierTap,
             semanticsLabel: barrierLabel,
             barrierSemanticsDismissible: semanticsDismissible,
           );
-          if (_options.barrierBlur == 0) return barrier;
+          if (_options.style.barrierBlur == 0) return barrier;
           final sigma = _blurSigma(
             visibility,
             MediaQuery.devicePixelRatioOf(context),
@@ -389,7 +395,8 @@ mixin _SheetRoute<T> on ModalRoute<T> {
 
   @override
   DelegatedTransitionBuilder? get delegatedTransition =>
-      _options.scaleBackground && _options.side == DismissiblePageSide.down
+      _options.style.scaleBackground &&
+              _options.side == DismissiblePageSide.down
           ? _buildBackground
           : null;
 

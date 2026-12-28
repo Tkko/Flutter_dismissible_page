@@ -41,6 +41,8 @@ part 'models/dismissible_page_transform.dart';
 
 part 'models/dismissible_sheet_detent.dart';
 
+part 'models/dismissible_sheet_style.dart';
+
 part 'routing/dismissible_pages.dart';
 
 part 'routing/dismissible_routes.dart';

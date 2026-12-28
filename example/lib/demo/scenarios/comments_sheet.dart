@@ -7,7 +7,10 @@ import 'package:material_ui/material_ui.dart';
 Future<void> showCommentsSheet(BuildContext context) =>
     context.showDismissibleSheet<void>(
       semanticLabel: 'Comments',
-      barrierLabel: 'Close comments',
+      style: const DismissibleSheetStyle(
+        barrierLabel: 'Close comments',
+        edgeColor: Colors.white,
+      ),
       builder: (context, controller) => CommentsSheet(controller: controller),
     );
 

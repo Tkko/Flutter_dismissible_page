@@ -68,15 +68,19 @@ class _SheetLabPageState extends State<SheetLabPage> {
         );
       case SheetKind.floating:
         context.showDismissibleSheet<void>(
-          maxExtentFactor: 0.6,
-          margin: const EdgeInsets.fromLTRB(12, 0, 12, 28),
-          borderRadius: BorderRadius.circular(28),
-          barrierBlur: 8,
+          style: DismissibleSheetStyle(
+            maxExtentFactor: 0.6,
+            margin: const EdgeInsets.fromLTRB(12, 0, 12, 28),
+            borderRadius: BorderRadius.circular(28),
+            barrierBlur: 8,
+          ),
           builder: list,
         );
       case SheetKind.scaled:
         context.showDismissibleSheet<void>(
-          scaleBackground: true,
+          style: const DismissibleSheetStyle(
+            scaleBackground: true,
+          ),
           builder: list,
         );
       case SheetKind.hero:
@@ -91,8 +95,10 @@ class _SheetLabPageState extends State<SheetLabPage> {
       case SheetKind.side:
         context.showDismissibleSheet<void>(
           side: DismissiblePageSide.end,
-          maxWidth: 320,
-          maxExtentFactor: 0.85,
+          style: const DismissibleSheetStyle(
+            maxWidth: 320,
+            maxExtentFactor: 0.85,
+          ),
           builder: list,
         );
       case SheetKind.top:

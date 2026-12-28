@@ -48,7 +48,9 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: DismissibleSheet(
-              borderRadius: radius,
+              style: DismissibleSheetStyle(
+                borderRadius: radius,
+              ),
               detents: const [_low],
               builder: (_, __) => const Material(key: _sheet, elevation: 20),
             ),
@@ -283,7 +285,9 @@ void main() {
       home.showDismissibleSheet<void>(
         side: side,
         enableHeroes: true,
-        scaleBackground: true,
+        style: const DismissibleSheetStyle(
+          scaleBackground: true,
+        ),
         builder: (_, __) => const SizedBox.square(dimension: 200),
       );
       await tester.pumpAndSettle();
@@ -507,7 +511,9 @@ void main() {
       final home = await _pumpHome(tester);
       home.showDismissibleSheet<void>(
         enableHeroes: heroes,
-        barrierBlur: 8,
+        style: const DismissibleSheetStyle(
+          barrierBlur: 8,
+        ),
         builder: (_, c) => _list(c),
       );
       await tester.pump();

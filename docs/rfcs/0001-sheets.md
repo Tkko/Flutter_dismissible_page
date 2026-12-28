@@ -84,6 +84,8 @@ GoRoute(
 | `DismissiblePageGesture.sheet` | The defaults of a sheet, so that changing one value doesn't bring back those of a page |
 | `borderRadius` | Clips the content and its shadow. `BorderRadius.zero` doesn't clip, so the content can cast a shadow |
 
+The size and the look (`maxExtentFactor`, `maxWidth`, `borderRadius`, `margin`, `enableStretch`, `barrierColor`, `barrierBlur`, `barrierLabel`, `scaleBackground` and `edgeColor`) are values of `DismissibleSheetStyle`, so that an app sets them once for sheets with and without a router package.
+
 **Margin rules**
 - The bottom margin sits above the keyboard, and doesn't collapse when it opens.
 - `maxWidth` limits the sheet itself, without the margin.

@@ -1,3 +1,4 @@
+import 'dart:math' show max;
 import 'dart:ui' show ImageFilter;
 
 import 'package:dismissible_page/dismissible_page.dart';
@@ -8,6 +9,8 @@ const _sheet = Key('sheet');
 
 // The test screen is 800 x 600, so a full sheet is 540 tall.
 const _fullTop = 60.0;
+
+const _frame = Duration(milliseconds: 16);
 
 Widget _list(
   ScrollController controller, {
@@ -139,7 +142,9 @@ void main() {
     addTearDown(tester.view.reset);
     final home = await _pumpHome(tester);
     home.showDismissibleSheet<void>(
-      maxExtentFactor: 1,
+      style: const DismissibleSheetStyle(
+        maxExtentFactor: 1,
+      ),
       builder: (_, controller) => _list(controller),
     );
     await tester.pumpAndSettle();
@@ -177,16 +182,209 @@ void main() {
     expect(find.byKey(_sheet), findsOneWidget);
   });
 
+  testWidgets('a double tap on what opens it does not close it',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Align(
+            alignment: Alignment.topCenter,
+            child: TextButton(
+              onPressed: () => context.showDismissibleSheet<void>(
+                builder: (_, __) => _short(),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    final at = tester.getCenter(find.text('Open'));
+    await tester.tapAt(at);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tapAt(at);
+    await tester.pumpAndSettle();
+    expect(find.byKey(_sheet), findsOneWidget);
+    await tester.tapAt(at);
+    await tester.pumpAndSettle();
+    expect(find.byKey(_sheet), findsNothing);
+  });
+
+  group('the keyboard', () {
+    const phone = Size(400, 800);
+    late double inset;
+
+    Widget field(Key key, FocusNode focus) => Builder(
+          builder: (context) {
+            if (key == _sheet) {
+              inset = DismissibleSheet.keyboardInsetOf(context);
+            }
+            return Material(
+              key: key,
+              child: SafeArea(
+                top: false,
+                child:
+                    SizedBox(height: 100, child: TextField(focusNode: focus)),
+              ),
+            );
+          },
+        );
+
+    void keyboard(WidgetTester tester, double height) => tester.view
+      ..viewInsets = FakeViewPadding(bottom: height)
+      ..padding = FakeViewPadding(bottom: max(0, 34 - height));
+
+    Future<(FocusNode, BuildContext)> open(WidgetTester tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = phone
+        ..viewPadding = const FakeViewPadding(bottom: 34);
+      keyboard(tester, 0);
+      addTearDown(tester.view.reset);
+      final focus = FocusNode();
+      addTearDown(focus.dispose);
+      final home = await _pumpHome(tester);
+      home.showDismissibleSheet<void>(
+        builder: (_, __) => field(_sheet, focus),
+      );
+      await tester.pumpAndSettle();
+      return (focus, home);
+    }
+
+    testWidgets('is known to the content', (tester) async {
+      final (focus, _) = await open(tester);
+      expect(inset, 0);
+      focus.requestFocus();
+      keyboard(tester, 300);
+      await tester.pumpAndSettle();
+      expect(inset, 300);
+      keyboard(tester, 0);
+      await tester.pumpAndSettle();
+      expect(inset, 0);
+    });
+
+    testWidgets('has the color of the sheet behind it', (tester) async {
+      const color = Color(0xFF00FF00);
+      Future<Color> pixel(double x, double y) async {
+        final image = await tester.runAsync(
+          () => captureImage(tester.element(find.byType(MaterialApp))),
+        );
+        final data = await tester.runAsync(image!.toByteData);
+        final width = image.width;
+        image.dispose();
+        final i = (y.toInt() * width + x.toInt()) * 4;
+        return Color.fromARGB(
+          data!.getUint8(i + 3),
+          data.getUint8(i),
+          data.getUint8(i + 1),
+          data.getUint8(i + 2),
+        );
+      }
+
+      final (focus, home) = await open(tester);
+      Navigator.of(home).pop();
+      await tester.pumpAndSettle();
+      for (final (margin, side, isPainted) in [
+        (0.0, DismissiblePageSide.down, true),
+        (0.0, DismissiblePageSide.end, true),
+        (20.0, DismissiblePageSide.down, false),
+      ]) {
+        home.showDismissibleSheet<void>(
+          side: side,
+          style: DismissibleSheetStyle(
+            edgeColor: color,
+            margin: EdgeInsets.only(bottom: margin),
+          ),
+          builder: (_, __) => field(_sheet, focus),
+        );
+        await tester.pumpAndSettle();
+        focus.requestFocus();
+        keyboard(tester, 300);
+        await tester.pumpAndSettle();
+        final rect = tester.getRect(find.byKey(_sheet));
+        expect(rect.bottom, 500 - margin);
+        for (final y in [502.0, 798.0]) {
+          expect(await pixel(398, y), isPainted ? color : isNot(color));
+        }
+        keyboard(tester, 0);
+        Navigator.of(home).pop();
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('of a sheet on top moves only that one', (tester) async {
+      final (_, home) = await open(tester);
+      final rest = tester.getRect(find.byKey(_sheet));
+      const top = Key('top');
+      final focus = FocusNode();
+      addTearDown(focus.dispose);
+      home.showDismissibleSheet<void>(builder: (_, __) => field(top, focus));
+      await tester.pumpAndSettle();
+      focus.requestFocus();
+      for (final height in [20.0, 150.0, 300.0]) {
+        keyboard(tester, height);
+        await tester.pump(_frame);
+        expect(tester.getRect(find.byKey(_sheet)), rest);
+      }
+      expect(tester.getRect(find.byKey(top)).bottom, 500);
+      expect(inset, 0);
+
+      // The sheet goes before its keyboard does.
+      Navigator.of(home).pop();
+      for (final height in [300.0, 150.0, 20.0, 0.0]) {
+        keyboard(tester, height);
+        await tester.pump(_frame);
+        expect(tester.getRect(find.byKey(_sheet)), rest);
+      }
+      await tester.pumpAndSettle();
+      expect(find.byKey(top), findsNothing);
+    });
+
+    testWidgets('of its own field keeps it up below a dialog', (tester) async {
+      final (focus, home) = await open(tester);
+      focus.requestFocus();
+      keyboard(tester, 300);
+      await tester.pumpAndSettle();
+      showDialog<void>(context: home, builder: (_) => const Text('Dialog'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byKey(_sheet)).bottom, 500);
+      keyboard(tester, 100);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byKey(_sheet)).bottom, 700);
+    });
+
+    testWidgets('that was for another route lifts it once it has the focus',
+        (tester) async {
+      final (focus, home) = await open(tester);
+      showDialog<void>(context: home, builder: (_) => const Text('Dialog'));
+      await tester.pumpAndSettle();
+      keyboard(tester, 300);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byKey(_sheet)).bottom, 800);
+      Navigator.of(home).pop();
+      await tester.pumpAndSettle();
+      focus.requestFocus();
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byKey(_sheet)).bottom, 500);
+    });
+  });
+
   testWidgets('leaves without a jump, also while it is entering',
       (tester) async {
     final home = await _pumpHome(tester);
-    home.showDismissibleSheet<void>(builder: (_, __) => _short());
+    final controller = DismissibleSheetController();
+    addTearDown(controller.dispose);
+    home.showDismissibleSheet<void>(
+      sheetController: controller,
+      builder: (_, __) => _short(),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
     var last = _top(tester);
     expect(last, inExclusiveRange(400, 600));
 
-    await tester.tapAt(const Offset(400, 100));
+    controller.dismiss();
     // It winds up a little first, then only moves down and off the screen.
     for (var i = 0; i < 60; i++) {
       await tester.pump(const Duration(milliseconds: 8));
@@ -229,6 +427,127 @@ void main() {
     expect(_top(tester), moreOrLessEquals(before, epsilon: 5));
     await tester.pumpAndSettle();
     expect(find.byKey(_sheet), findsNothing);
+  });
+
+  group('on a later step of its own navigator', () {
+    final steps = GlobalKey<NavigatorState>();
+    late int asked;
+
+    // [guard] blocks the pop of the sheet, [guardStep] that of the step.
+    Future<void> open(
+      WidgetTester tester, {
+      bool guard = false,
+      bool guardStep = false,
+    }) async {
+      asked = 0;
+      Widget guarded(bool isGuarded, Widget child) => PopScope<Object?>(
+            canPop: !isGuarded,
+            onPopInvokedWithResult: (didPop, _) {
+              if (isGuarded && !didPop) asked++;
+            },
+            child: child,
+          );
+      final home = await _pumpHome(tester);
+      home.showDismissibleSheet<void>(
+        builder: (_, __) => guarded(
+          guard,
+          NavigatorPopHandler(
+            onPopWithResult: (_) => steps.currentState!.maybePop(),
+            child: Material(
+              key: _sheet,
+              child: SizedBox(
+                height: 300,
+                child: Navigator(
+                  key: steps,
+                  onGenerateRoute: (_) => MaterialPageRoute<void>(
+                    builder: (_) => const Text('first'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      steps.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (_) => guarded(guardStep, const Text('second')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('second'), findsOneWidget);
+    }
+
+    final ways = <String, Future<void> Function(WidgetTester)>{
+      'a swipe': (tester) => tester.fling(
+            find.byKey(_sheet),
+            const Offset(0, 200),
+            2000,
+          ),
+      'a tap outside': (tester) => tester.tapAt(const Offset(20, 20)),
+    };
+    for (final MapEntry(key: name, value: leave) in ways.entries) {
+      testWidgets('$name closes it', (tester) async {
+        await open(tester);
+        await leave(tester);
+        await tester.pumpAndSettle();
+        expect(find.byKey(_sheet), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('$name asks a PopScope around the steps', (tester) async {
+        await open(tester, guard: true);
+        await leave(tester);
+        await tester.pumpAndSettle();
+        expect(asked, 1);
+        expect(find.text('second'), findsOneWidget);
+      });
+
+      testWidgets('$name asks a PopScope in the step', (tester) async {
+        await open(tester, guardStep: true);
+        await leave(tester);
+        await tester.pumpAndSettle();
+        expect(asked, 1);
+        expect(find.text('second'), findsOneWidget);
+      });
+    }
+
+    for (final MapEntry(key: name, value: leave) in ways.entries) {
+      testWidgets('$name first removes a local history entry', (tester) async {
+        await open(tester);
+        var removed = 0;
+        ModalRoute.of(tester.element(find.byKey(_sheet)))!.addLocalHistoryEntry(
+          LocalHistoryEntry(onRemove: () => removed++),
+        );
+        await tester.pump();
+        final rest = _top(tester);
+        await leave(tester);
+        await tester.pump();
+        expect(removed, 1);
+        // It does not leave and come back.
+        for (var i = 0; i < 30; i++) {
+          await tester.pump(_frame);
+          expect(_top(tester), lessThan(rest + 210));
+        }
+        await tester.pumpAndSettle();
+        expect(_top(tester), rest);
+        expect(find.text('second'), findsOneWidget);
+        await leave(tester);
+        await tester.pumpAndSettle();
+        expect(find.byKey(_sheet), findsNothing);
+      });
+    }
+
+    testWidgets('the back button goes back a step', (tester) async {
+      await open(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('first'), findsOneWidget);
+      expect(find.text('second'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(_sheet), findsNothing);
+    });
   });
 
   testWidgets('a PopScope blocks a swipe and a tap outside', (tester) async {
@@ -565,7 +884,9 @@ void main() {
         .widgetList<BackdropFilter>(find.byType(BackdropFilter))
         .lastOrNull;
     home.showDismissibleSheet<void>(
-      barrierBlur: 8,
+      style: const DismissibleSheetStyle(
+        barrierBlur: 8,
+      ),
       builder: (_, __) => _short(),
     );
     await tester.pumpAndSettle();
@@ -605,7 +926,9 @@ void main() {
       }
 
       home.showDismissibleSheet<void>(
-        barrierBlur: barrierBlur,
+        style: DismissibleSheetStyle(
+          barrierBlur: barrierBlur,
+        ),
         builder: (_, __) => _short(),
       );
       await watch();
@@ -626,8 +949,10 @@ void main() {
       (tester) async {
     final home = await _pumpHome(tester);
     home.showDismissibleSheet<void>(
-      maxExtentFactor: 1,
-      margin: const EdgeInsets.fromLTRB(10, 20, 10, 40),
+      style: const DismissibleSheetStyle(
+        maxExtentFactor: 1,
+        margin: EdgeInsets.fromLTRB(10, 20, 10, 40),
+      ),
       builder: (_, controller) => _list(controller),
     );
     await tester.pumpAndSettle();
@@ -678,7 +1003,9 @@ void main() {
                 ),
                 DismissibleSheetPage<void>(
                   key: const ValueKey('sheet'),
-                  maxWidth: value == 'one' ? 640 : 300,
+                  style: DismissibleSheetStyle(
+                    maxWidth: value == 'one' ? 640 : 300,
+                  ),
                   builder: (_, __) => SizedBox(
                     key: _sheet,
                     height: 100,

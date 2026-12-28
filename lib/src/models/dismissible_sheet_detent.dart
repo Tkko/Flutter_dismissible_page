@@ -4,7 +4,8 @@ part of '../dismissible_page.dart';
 ///
 /// It is the height of a bottom or top sheet, and the width of a side sheet. A
 /// detent that is larger than the space for the sheet is limited to it. Only
-/// [DismissibleSheetDetent.fullPage] also covers the status bar.
+/// [DismissibleSheetDetent.fullPage] also covers the status bar. To keep a
+/// footer visible at every detent, see [DismissibleSheetVisibleArea].
 @immutable
 sealed class DismissibleSheetDetent {
   const DismissibleSheetDetent();
@@ -13,7 +14,10 @@ sealed class DismissibleSheetDetent {
   const factory DismissibleSheetDetent.pixels(double pixels) =
       DismissibleSheetPixelsDetent;
 
-  /// Rests at a fraction of the space, from 0.0 to 1.0.
+  /// Rests at a fraction of the whole space, from 0.0 to 1.0.
+  ///
+  /// That is the height of the screen for a modal bottom sheet, with the status
+  /// bar, and the width for a side sheet.
   const factory DismissibleSheetDetent.fraction(double fraction) =
       DismissibleSheetFractionDetent;
 

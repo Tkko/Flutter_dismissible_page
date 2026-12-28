@@ -3,12 +3,15 @@ part of '../dismissible_page.dart';
 /// Moves a sheet from code, and follows it.
 ///
 /// It notifies its listeners whenever the sheet moves, appears or goes away. One
-/// controller belongs to one sheet at a time. Dispose of it when it is no longer needed.
+/// controller belongs to one sheet at a time.
+///
+/// Dispose of it when it is no longer needed. For a modal sheet, that can be
+/// right after the `await` of its result, while it still leaves.
 class DismissibleSheetController extends ChangeNotifier {
   _SheetViewState? _sheet;
   bool _isDisposed = false;
 
-  /// Whether a sheet uses this controller.
+  /// Whether a sheet that is on screen uses this controller.
   bool get isAttached => _sheet != null;
 
   /// The detent at which the sheet rests, or to which it is moving.
@@ -23,6 +26,9 @@ class DismissibleSheetController extends ChangeNotifier {
 
   /// Moves the sheet to [detent], which has to be one of its detents.
   ///
+  /// The sheet has to be on screen, see [isAttached]: a modal sheet is one frame
+  /// after it was opened. Use its `initialDetent` to open it elsewhere.
+  ///
   /// A drag in progress is cancelled. Does nothing while the sheet leaves. A
   /// [DismissibleSheet] that has left, but was not removed, comes back.
   void animateTo(DismissibleSheetDetent detent) {
@@ -31,7 +37,7 @@ class DismissibleSheetController extends ChangeNotifier {
   }
 
   /// Closes the sheet like a swipe does. Does nothing when the sheet can't be
-  /// dismissed.
+  /// dismissed. The sheet has to be on screen, see [isAttached].
   void dismiss() {
     assert(isAttached, 'The controller is not attached to a sheet.');
     _sheet?._arbiter?.dismiss();

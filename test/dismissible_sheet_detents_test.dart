@@ -58,6 +58,284 @@ double _barrierAlpha(WidgetTester tester) =>
     tester.widgetList<ModalBarrier>(find.byType(ModalBarrier)).last.color!.a;
 
 void main() {
+  group('collapseOnBack', () {
+    Future<DismissibleSheetController> open(WidgetTester tester) async {
+      final sheet = DismissibleSheetController();
+      addTearDown(sheet.dispose);
+      final home = await _pumpHome(tester);
+      Navigator.of(home).push(
+        MaterialPageRoute<void>(
+          builder: (_) => Material(
+            child: DismissibleSheet(
+              sheetController: sheet,
+              detents: _all,
+              collapseOnBack: true,
+              builder: (_, controller) => _list(controller),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return sheet;
+    }
+
+    Future<void> back(WidgetTester tester) async {
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+
+    for (final detent in [_half, _full]) {
+      testWidgets('makes the sheet small first, from $detent', (tester) async {
+        final sheet = await open(tester);
+        sheet.animateTo(detent);
+        await tester.pumpAndSettle();
+        await back(tester);
+        expect(sheet.detent, _low);
+        expect(_top(tester), _lowTop);
+        await back(tester);
+        expect(find.byKey(_sheet), findsNothing);
+      });
+    }
+
+    testWidgets('leaves at once from the smallest detent', (tester) async {
+      await open(tester);
+      await back(tester);
+      expect(find.byKey(_sheet), findsNothing);
+    });
+
+    testWidgets('counts from where a drag leaves it', (tester) async {
+      final sheet = await open(tester);
+      await tester.flingFrom(
+        const Offset(400, _lowTop + 20),
+        const Offset(0, -80),
+        1500,
+      );
+      await tester.pumpAndSettle();
+      expect(sheet.detent, _half);
+      await back(tester);
+      expect(sheet.detent, _low);
+    });
+
+    testWidgets('leaves at once from detents of the same size', (tester) async {
+      final sheet = DismissibleSheetController();
+      addTearDown(sheet.dispose);
+      const large = DismissibleSheetDetent.pixels(1000);
+      const larger = DismissibleSheetDetent.pixels(2000);
+      final home = await _pumpHome(tester);
+      Navigator.of(home).push(
+        MaterialPageRoute<void>(
+          builder: (_) => Material(
+            child: DismissibleSheet(
+              sheetController: sheet,
+              detents: const [large, larger],
+              collapseOnBack: true,
+              builder: (_, controller) => _list(controller),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final detent in [large, larger]) {
+        sheet.animateTo(detent);
+        await tester.pumpAndSettle();
+        expect(
+          ModalRoute.of(tester.element(find.byKey(_sheet)))!.popDisposition,
+          RoutePopDisposition.pop,
+        );
+      }
+      await back(tester);
+      expect(find.byKey(_sheet), findsNothing);
+    });
+
+    testWidgets('can change without a reset of the content', (tester) async {
+      final sheet = DismissibleSheetController();
+      addTearDown(sheet.dispose);
+      var collapse = false;
+      late StateSetter update;
+      final home = await _pumpHome(tester);
+      Navigator.of(home).push(
+        MaterialPageRoute<void>(
+          builder: (_) => StatefulBuilder(
+            builder: (_, setState) {
+              update = setState;
+              return Material(
+                child: DismissibleSheet(
+                  sheetController: sheet,
+                  detents: _all,
+                  initialDetent: _full,
+                  collapseOnBack: collapse,
+                  builder: (_, controller) => _list(controller),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final scrollable = tester.state<ScrollableState>(find.byType(Scrollable));
+      scrollable.position.jumpTo(300);
+      for (final value in [true, false, true]) {
+        update(() => collapse = value);
+        await tester.pumpAndSettle();
+        expect(
+          tester.state<ScrollableState>(find.byType(Scrollable)),
+          same(scrollable),
+        );
+        expect(scrollable.position.pixels, 300);
+        expect(
+          ModalRoute.of(tester.element(find.byKey(_sheet)))!.popDisposition,
+          value ? RoutePopDisposition.doNotPop : RoutePopDisposition.pop,
+        );
+      }
+      await back(tester);
+      expect(sheet.detent, _low);
+      sheet.animateTo(_full);
+      await tester.pumpAndSettle();
+      update(() => collapse = false);
+      await tester.pumpAndSettle();
+      await back(tester);
+      expect(find.byKey(_sheet), findsNothing);
+    });
+  });
+
+  group('the visible area', () {
+    const footer = Key('footer');
+    const phone = Size(400, 800);
+
+    Future<DismissibleSheetController> open(
+      WidgetTester tester, {
+      DismissiblePageSide side = DismissiblePageSide.down,
+      bool enableDrag = true,
+      List<DismissibleSheetDetent>? detents = const [_low, _half, _full],
+    }) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = phone
+        ..padding = const FakeViewPadding(bottom: 30);
+      addTearDown(tester.view.reset);
+      final sheet = DismissibleSheetController();
+      addTearDown(sheet.dispose);
+      final home = await _pumpHome(tester);
+      home.showDismissibleSheet<void>(
+        side: side,
+        detents: detents,
+        sheetController: sheet,
+        enableDrag: enableDrag,
+        builder: (_, __) => Material(
+          key: _sheet,
+          child: DismissibleSheetVisibleArea(
+            child: Align(
+              alignment: switch (side) {
+                DismissiblePageSide.down => Alignment.bottomCenter,
+                DismissiblePageSide.up => Alignment.topCenter,
+                DismissiblePageSide.start => Alignment.centerLeft,
+                DismissiblePageSide.end => Alignment.centerRight,
+              },
+              child: const SafeArea(
+                child: SizedBox.square(key: footer, dimension: 40),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return sheet;
+    }
+
+    Rect rect(WidgetTester tester) => tester.getRect(find.byKey(footer));
+
+    for (final enableDrag in [true, false]) {
+      testWidgets('keeps a footer on screen, enableDrag: $enableDrag',
+          (tester) async {
+        final sheet = await open(tester, enableDrag: enableDrag);
+        for (final detent in [_low, _half, _full]) {
+          sheet.animateTo(detent);
+          for (var i = 0; i < 60; i++) {
+            await tester.pump(const Duration(milliseconds: 16));
+            // A spring can move the sheet a little past fully open.
+            expect(rect(tester).bottom, moreOrLessEquals(770, epsilon: 0.5));
+          }
+          await tester.pumpAndSettle();
+        }
+      });
+    }
+
+    for (final (side, edge) in [
+      (DismissiblePageSide.up, (Rect rect) => rect.top),
+      (DismissiblePageSide.start, (Rect rect) => rect.left),
+      (DismissiblePageSide.end, (Rect rect) => 400 - rect.right),
+    ]) {
+      testWidgets('of a sheet at ${side.name}', (tester) async {
+        final sheet = await open(tester, side: side);
+        for (final detent in [_low, _full]) {
+          sheet.animateTo(detent);
+          await tester.pumpAndSettle();
+          expect(edge(rect(tester)), moreOrLessEquals(0));
+        }
+      });
+    }
+
+    testWidgets('is that of the sheet inside a DismissiblePage',
+        (tester) async {
+      final sheet = DismissibleSheetController();
+      addTearDown(sheet.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DismissibleSheet(
+            sheetController: sheet,
+            detents: _all,
+            builder: (_, __) => Material(
+              key: _sheet,
+              child: DismissiblePage(
+                onDismissed: () {},
+                direction: DismissiblePageDismissDirection.startToEnd,
+                child: const DismissibleSheetVisibleArea(
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: SizedBox.square(key: footer, dimension: 40),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      for (final detent in _all) {
+        sheet.animateTo(detent);
+        await tester.pumpAndSettle();
+        expect(rect(tester).bottom, moreOrLessEquals(600));
+      }
+    });
+
+    testWidgets('leaves with the sheet', (tester) async {
+      await open(tester);
+      final distance = rect(tester).top - _top(tester);
+      final drag = await tester.startGesture(rect(tester).center);
+      for (var i = 0; i < 10; i++) {
+        await drag.moveBy(const Offset(0, 15));
+        await tester.pump();
+        expect(rect(tester).top - _top(tester), moreOrLessEquals(distance));
+      }
+      expect(rect(tester).top, greaterThan(800));
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(find.byKey(_sheet), findsNothing);
+    });
+
+    testWidgets('is all of a sheet without detents, and outside of one',
+        (tester) async {
+      await open(tester, detents: null);
+      expect(rect(tester).bottom, 770);
+      await tester.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: DismissibleSheetVisibleArea(child: SizedBox.expand()),
+        ),
+      );
+      expect(tester.getSize(find.byType(SizedBox)), phone);
+    });
+  });
+
   group('detents', () {
     late ScrollController list;
 
@@ -483,7 +761,9 @@ void main() {
                   padding: const EdgeInsets.all(150),
                   child: DismissibleSheet(
                     side: side,
-                    borderRadius: BorderRadius.zero,
+                    style: const DismissibleSheetStyle(
+                      borderRadius: BorderRadius.zero,
+                    ),
                     detents: const [
                       DismissibleSheetDetent.pixels(50),
                       DismissibleSheetDetent.fraction(1),
@@ -747,7 +1027,9 @@ void main() {
           (tester) async {
         final home = await _pumpHome(tester);
         home.showDismissibleSheet<void>(
-          enableStretch: stretch,
+          style: DismissibleSheetStyle(
+            enableStretch: stretch,
+          ),
           builder: (_, __) => const Material(
             key: _sheet,
             child: SizedBox(height: 200),
@@ -792,7 +1074,9 @@ void main() {
         addTearDown(controller.dispose);
         double left() => tester.getRect(find.byType(Scaffold)).left;
         home.showDismissibleSheet<void>(
-          scaleBackground: true,
+          style: const DismissibleSheetStyle(
+            scaleBackground: true,
+          ),
           enableHeroes: heroes,
           detents: const [_low, _full],
           sheetController: controller,
@@ -1016,12 +1300,16 @@ void main() {
       final home = await _pumpHome(tester);
       const other = Key('other');
       home.showDismissibleSheet<void>(
-        scaleBackground: true,
+        style: const DismissibleSheetStyle(
+          scaleBackground: true,
+        ),
         builder: (_, controller) => sheetList(controller),
       );
       await tester.pumpAndSettle();
       home.showDismissibleSheet<void>(
-        scaleBackground: true,
+        style: const DismissibleSheetStyle(
+          scaleBackground: true,
+        ),
         builder: (_, __) =>
             const Material(key: other, child: SizedBox(height: 200)),
       );
@@ -1063,6 +1351,66 @@ void main() {
   });
 
   group('regressions', () {
+    // The sheet moves from 400 to 200 px high on a screen of 600.
+    for (final (name, detents, rest) in [
+      ('a larger one', const [_low, DismissibleSheetDetent.pixels(550)], 400.0),
+      (
+        'a smaller one',
+        const [_low, DismissibleSheetDetent.pixels(350)],
+        400.0
+      ),
+      // It is larger than this when the detents change.
+      ('only one', const [DismissibleSheetDetent.pixels(250)], 350.0),
+    ]) {
+      testWidgets(
+          'changing the largest detent to $name does not make a moving '
+          'sheet jump', (tester) async {
+        final sheet = DismissibleSheetController();
+        addTearDown(sheet.dispose);
+        const start = DismissibleSheetDetent.pixels(400);
+        var current = const [_low, start];
+        late StateSetter update;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: StatefulBuilder(
+              builder: (_, setState) {
+                update = setState;
+                return DismissibleSheet(
+                  sheetController: sheet,
+                  detents: current,
+                  builder: (_, controller) => _list(controller),
+                );
+              },
+            ),
+          ),
+        );
+        sheet.animateTo(start);
+        await tester.pumpAndSettle();
+        expect(_top(tester), 200);
+        sheet.animateTo(_low);
+        await tester.pump();
+        while (_top(tester) < 270) {
+          await tester.pump(const Duration(milliseconds: 8));
+        }
+        var last = _top(tester);
+        final isTooLarge = detents.length == 1;
+        update(() => current = detents);
+        for (var i = 0; i < 150; i++) {
+          await tester.pump(const Duration(milliseconds: 8));
+          final top = _top(tester);
+          if (isTooLarge) {
+            // It can't be larger than its only detent, and stays there.
+            expect(top, moreOrLessEquals(rest));
+          } else {
+            expect(top, inInclusiveRange(last - 2, last + 25));
+          }
+          last = top;
+        }
+        await tester.pumpAndSettle();
+        expect(_top(tester), rest);
+      });
+    }
+
     Widget fixed(double height) =>
         Material(key: _sheet, child: SizedBox(height: height));
 

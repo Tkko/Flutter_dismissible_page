@@ -28,7 +28,67 @@ Future<void> _sendBack(WidgetTester tester, String method, [Object? event]) =>
       (_) {},
     );
 
+class _CountingPainter extends CustomPainter {
+  _CountingPainter(this.onPaint);
+
+  final VoidCallback onPaint;
+
+  @override
+  void paint(Canvas canvas, Size size) => onPaint();
+
+  @override
+  bool shouldRepaint(_CountingPainter oldDelegate) => false;
+}
+
 void main() {
+  for (final color in [null, Colors.white]) {
+    testWidgets('moving does not paint the content again, edgeColor: $color',
+        (tester) async {
+      final home = await _pumpHome(tester);
+      final controller = DismissibleSheetController();
+      addTearDown(controller.dispose);
+      var paints = 0;
+      home.showDismissibleSheet<void>(
+        detents: const [_low, _half, _full],
+        initialDetent: _half,
+        sheetController: controller,
+        style: DismissibleSheetStyle(edgeColor: color),
+        builder: (_, __) => Material(
+          key: _sheet,
+          child: CustomPaint(
+            painter: _CountingPainter(() => paints++),
+            child: const SizedBox.expand(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(paints, greaterThan(0));
+
+      final gesture = await tester.startGesture(const Offset(400, 400));
+      await gesture.moveBy(const Offset(0, -40));
+      await tester.pump(_frame);
+      final visible = _visible(tester);
+      paints = 0;
+      for (var i = 0; i < 5; i++) {
+        await gesture.moveBy(const Offset(0, -10));
+        await tester.pump(_frame);
+      }
+      expect(_visible(tester), greaterThan(visible + 40));
+      expect(paints, 0);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      controller.animateTo(_low);
+      await tester.pump();
+      paints = 0;
+      await tester.pump(_frame);
+      await tester.pump(_frame);
+      expect(_visible(tester), greaterThan(200));
+      await tester.pumpAndSettle();
+      expect(_visible(tester), 200);
+      expect(paints, 0);
+    });
+  }
+
   testWidgets('a drag between detents rebuilds neither barrier nor semantics',
       (tester) async {
     final home = await _pumpHome(tester);

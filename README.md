@@ -139,11 +139,15 @@ final picked = await context.showDismissibleSheet<int>(
 
 - It paints nothing itself: no surface, handle or header. Wrap the content in a `Material` or a `ColoredBox`. `borderRadius` clips it, and its shadow. For a shadow, use `BorderRadius.zero`, which doesn't clip, and a `Material` with its own shape and elevation.
 - It is as tall as its content, up to `maxExtentFactor` (0.9) of the screen, and stays above the keyboard. For a short list, use `shrinkWrap: true` or a `Column` with `MainAxisSize.min`.
+- `MediaQuery.viewInsets` is empty in it. To give the content less room while the user types, ask `DismissibleSheet.keyboardInsetOf(context)`. A keyboard for a route on top of the sheet doesn't move it.
 - A swipe and a tap outside respect a `PopScope` in the sheet, like the back button, so you can ask before closing.
 - It follows Android's back gesture. Below Android 16 the app has to turn that on with `android:enableOnBackInvokedCallback="true"` in the `<application>` of its manifest.
 - Always pass the `controller` to the list. Only a list with it moves the sheet. Any other scrollable, such as a list with its own `ScrollController` or a multi-line `TextField`, just scrolls.
+- A `NestedScrollView` doesn't move the sheet, not even from its header. Use a `CustomScrollView` with slivers.
+- A signature pad, a slider or an `InteractiveViewer` keeps its own drags, without any setup.
 - Without a controller of its own, a vertical list in a sheet picks this one up by itself.
 - Pull-to-refresh and a pull that moves the sheet are the same gesture, so a list can only have one of them. For a `RefreshIndicator`, give the list `primary: false` or a `ScrollController` of its own. The sheet then moves by its header.
+- For steps, put a `Navigator` in a `NavigatorPopHandler` in the sheet. The back button goes back a step, a swipe or a tap outside closes the whole sheet. A `PopScope` around the steps, or in the current one, can block both.
 - With a nested `Navigator` in the sheet, the lists of two pages can use the `controller` at once. Dragging works, but `controller.offset` then throws.
 
 | Parameter | Default | What it does |
@@ -151,16 +155,39 @@ final picked = await context.showDismissibleSheet<int>(
 | `side` | `down` | Where the sheet is: `down`, `up`, `start` or `end` (these two follow the text direction) |
 | `detents`, `initialDetent` | none | Sizes at which the sheet rests, see below |
 | `sheetController` | none | Moves the sheet from code and follows it |
+| `style` | | How large the sheet gets, and how it looks, see below |
+| `enableDrag` | `true` | Whether it can be dragged. The barrier and code still close it. With `detents`, what a small one hides is then added to `MediaQuery.padding`, so a list without a `padding` of its own can still show its end |
+| `dismissKeyboardOnDrag` | `false` | Closes the keyboard when a drag starts |
+| `enableHeroes` | `false` | Lets a `Hero` fly between the page and the sheet. The sheet is then a `PageRoute`, so a `RouteObserver<PageRoute>`, as in analytics packages, counts it as a page |
+| `gesture`, `motion` | | As for `DismissiblePage`. Thresholds are fractions of the sheet's size. Use `DismissiblePageGesture.sheet(...)` to change some values and keep a sheet's defaults for the others |
+
+#### Style
+
+A `DismissibleSheetStyle` holds the size and the look. Make one for all sheets of your app:
+
+```dart
+const appSheetStyle = DismissibleSheetStyle(
+  barrierLabel: 'Close',
+  edgeColor: Colors.white,
+  barrierBlur: 8,
+);
+
+context.showDismissibleSheet<void>(style: appSheetStyle, builder: ...);
+DismissibleSheetPage<void>(style: appSheetStyle, builder: ...);
+```
+
+Use `copyWith` for a sheet that differs in a few values.
+
+| Value | Default | What it does |
+| --- | --- | --- |
 | `maxExtentFactor`, `maxWidth` | 0.9, 640 | The largest size. A full page ignores both |
 | `margin` | zero | Space around the sheet, for a floating look |
-| `enableDrag` | `true` | Whether it can be dragged. The barrier and code still close it. With `detents`, what a small one hides is then added to `MediaQuery.padding`, so a list without a `padding` of its own can still show its end |
-| `enableStretch` | `true` | Whether it follows a pull a little past its largest size. A sheet with a full page doesn't |
-| `dismissKeyboardOnDrag` | `false` | Closes the keyboard when a drag starts |
+| `borderRadius` | round, facing the screen | Clips the sheet and its shadow |
+| `edgeColor` | none | Continues the sheet behind the keyboard, which has round corners on iOS, and below it while it is pulled up. Use the color of your content |
 | `barrierColor`, `barrierBlur` | black 54%, 0 | What covers the page behind. Both fade with the drag. A blur is slow on weak devices |
 | `barrierLabel` | none | What screen readers call the barrier. Without it, they can't tap it to close the sheet |
 | `scaleBackground` | `false` | Makes the page behind smaller, like on iOS. Flutter leaves it out over a route with its own result type, such as `MaterialPageRoute<String>` |
-| `enableHeroes` | `false` | Lets a `Hero` fly between the page and the sheet. The sheet is then a `PageRoute`, so a `RouteObserver<PageRoute>`, as in analytics packages, counts it as a page |
-| `gesture`, `motion` | | As for `DismissiblePage`. Thresholds are fractions of the sheet's size. Use `DismissiblePageGesture.sheet(...)` to change some values and keep a sheet's defaults for the others |
+| `enableStretch` | `true` | Whether it follows a pull a little past its largest size. A sheet with a full page doesn't. Set the `edgeColor` too, or the page behind can show below it |
 
 #### Growing with its content
 
@@ -211,10 +238,29 @@ sheet.animateTo(const DismissibleSheetDetent.fraction(0.9));
 - A pull down scrolls a scrolled list back to its start first. The next pull then moves the sheet.
 - A mouse wheel opens it by one detent at a time, and then scrolls the list.
 - A flick moves it by one detent, and a slow release goes to the nearest one. It closes only from the smallest.
-- It is always laid out at its largest detent and moved out of the screen to show less, so a footer is only visible when it is fully open.
+- `fraction` is of the whole screen height, with the status bar.
+- It is always laid out at its largest detent and moved out of the screen to show less, so the end of its content is only visible when it is fully open. For a footer, a spinner or an empty state, use `DismissibleSheetVisibleArea`, see below.
 - It opens fully for the keyboard, and goes back afterwards.
 - Set a `semanticLabel`, so that screen readers can step through the detents.
-- The controller is a `Listenable` with `detent`, `extent` (visible pixels), `animateTo` and `dismiss`. Dispose of it yourself.
+- The controller is a `Listenable` with `detent`, `extent` (visible pixels), `animateTo` and `dismiss`. Dispose of it yourself, for a modal sheet right after the `await` of its result.
+
+A `DismissibleSheetVisibleArea` is as large as what is visible of the sheet. This button stays at the bottom of the screen at every detent, and leaves with the sheet:
+
+```dart
+builder: (context, controller) => Material(
+  child: Stack(
+    children: [
+      Places(controller: controller),
+      const DismissibleSheetVisibleArea(
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: SafeArea(child: DirectionsButton()),
+        ),
+      ),
+    ],
+  ),
+),
+```
 
 #### From a sheet to a page
 
@@ -260,7 +306,7 @@ Stack(
 )
 ```
 
-It can't be dragged away, unless you set `onDismissed` and remove it there. It has no barrier, and the back button ignores it.
+It can't be dragged away, unless you set `onDismissed` and remove it there. It has no barrier, and the back button ignores it. Set `collapseOnBack: true` to make the back button first take it to its smallest detent.
 
 #### Router packages
 

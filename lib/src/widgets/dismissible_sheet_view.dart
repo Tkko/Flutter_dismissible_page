@@ -16,12 +16,8 @@ class _SheetOptions {
     required this.detents,
     required this.initialDetent,
     required this.controller,
-    required this.maxExtentFactor,
-    required this.maxWidth,
-    required this.borderRadius,
-    required this.margin,
+    required this.style,
     required this.enableDrag,
-    required this.enableStretch,
     required this.dismissKeyboardOnDrag,
     required this.gesture,
     required this.motion,
@@ -34,12 +30,8 @@ class _SheetOptions {
   final List<DismissibleSheetDetent>? detents;
   final DismissibleSheetDetent? initialDetent;
   final DismissibleSheetController? controller;
-  final double maxExtentFactor;
-  final double maxWidth;
-  final BorderRadiusGeometry? borderRadius;
-  final EdgeInsetsGeometry margin;
+  final DismissibleSheetStyle style;
   final bool enableDrag;
-  final bool enableStretch;
   final bool dismissKeyboardOnDrag;
   final DismissiblePageGesture gesture;
   final DismissiblePageMotion motion;
@@ -73,6 +65,7 @@ class _SheetView extends StatefulWidget {
     this.onMove,
     this.onBackStart,
     this.onBackCommit,
+    this.collapseOnBack = false,
     this.transition,
     this.slide,
     super.key,
@@ -92,6 +85,9 @@ class _SheetView extends StatefulWidget {
   /// this returns true, and then calls [onBackCommit] if the user completes it.
   final bool Function()? onBackStart;
   final VoidCallback? onBackCommit;
+
+  /// See [DismissibleSheet.collapseOnBack].
+  final bool collapseOnBack;
 
   /// The transition of a modal sheet, and how far out it currently has it, from
   /// 0.0 to 1.0.
@@ -122,6 +118,39 @@ class _SheetViewState extends State<_SheetView>
   double? _leavingFrom;
 
   bool _isKeyboardOpen = false;
+
+  // Whether the open keyboard is for a route on top of the sheet, which then
+  // stays where it is. Until it closes, or the sheet gets the focus: the route
+  // can go before its keyboard does.
+  bool _isKeyboardOfOther = false;
+  double _keyboard = 0;
+
+  // Whether a route is on top of the sheet, or of a navigator that it is in.
+  bool get _isCovered {
+    BuildContext? context = this.context;
+    while (context != null) {
+      final route = ModalRoute.of(context);
+      if (route == null) return false;
+      if (!route.isCurrent) return true;
+      context = route.navigator?.context;
+    }
+    return false;
+  }
+
+  // A Scaffold can already have made room for the keyboard, so this asks the
+  // view.
+  double get _viewKeyboard {
+    final view = View.maybeOf(context);
+    return view == null ? 0 : view.viewInsets.bottom / view.devicePixelRatio;
+  }
+
+  // The body of a Scaffold with a bar at the bottom keeps its size while the
+  // keyboard is not higher than that, so nothing else tells the sheet.
+  @override
+  void didChangeMetrics() {
+    if (_viewKeyboard != _keyboard) setState(() {});
+  }
+
   DismissibleSheetDetent? _detentBeforeKeyboard;
 
   // How far the back gesture has the sheet, from 0 to 1.
@@ -157,8 +186,7 @@ class _SheetViewState extends State<_SheetView>
   void initState() {
     super.initState();
     _back = AnimationController(vsync: this, duration: _transitionDuration);
-    // Only for the back gesture, which a persistent sheet ignores.
-    if (widget.onBackStart != null) WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addObserver(this);
     widget.options.controller?._attach(this);
   }
 
@@ -287,6 +315,11 @@ class _SheetViewState extends State<_SheetView>
     widget.onDismissStart?.call();
   }
 
+  void _handleFocusChange(bool hasFocus) {
+    if (hasFocus && _isKeyboardOfOther) setState(() {});
+    _followKeyboard();
+  }
+
   void _handleDragStart() {
     _detentBeforeKeyboard = null;
     // Like a scrollable with [ScrollViewKeyboardDismissBehavior.onDrag].
@@ -344,15 +377,28 @@ class _SheetViewState extends State<_SheetView>
       DismissiblePageSide.up => const Offset(0, -1),
       _ => Offset(isLeft ? -1 : 1, 0),
     };
-    final media = MediaQuery.of(context);
+    var media = MediaQuery.of(context);
+    final onScreen = max(media.viewInsets.bottom, _viewKeyboard);
+    if (onScreen == 0 || _focusNode.hasFocus) {
+      _isKeyboardOfOther = false;
+    } else if (_keyboard == 0 && _isCovered) {
+      _isKeyboardOfOther = true;
+    }
+    _keyboard = onScreen;
+    if (_isKeyboardOfOther) {
+      // The keyboard also takes the safe area under it out of the padding.
+      media = media.copyWith(
+        viewInsets: media.viewInsets.copyWith(bottom: 0),
+        padding: media.padding.copyWith(
+          bottom: max(media.padding.bottom, media.viewPadding.bottom),
+        ),
+      );
+    }
     final safe = media.padding;
     final keyboard = media.viewInsets.bottom;
-    final margin = options.margin.resolve(Directionality.of(context));
+    final margin = options.style.margin.resolve(Directionality.of(context));
 
-    // A Scaffold can already have made room for the keyboard, so this asks the
-    // view.
-    final isKeyboardOpen =
-        (View.maybeOf(context)?.viewInsets.bottom ?? keyboard) > 0;
+    final isKeyboardOpen = _keyboard > 0;
     if (isKeyboardOpen != _isKeyboardOpen) {
       _isKeyboardOpen = isKeyboardOpen;
       WidgetsBinding.instance.addPostFrameCallback((_) => _followKeyboard());
@@ -409,8 +455,9 @@ class _SheetViewState extends State<_SheetView>
           ? constraints.maxWidth - around.horizontal
           : constraints.maxHeight - around.vertical,
     );
-    final limitedCross =
-        options.isVertical ? min(options.maxWidth, wholeCross) : wholeCross;
+    final limitedCross = options.isVertical
+        ? min(options.style.maxWidth, wholeCross)
+        : wholeCross;
     // One that becomes a page is laid out as wide as that. Its content is
     // narrower until then, see [_SheetStops.inset].
     final cross = hasFullPage ? wholeCross : limitedCross;
@@ -434,10 +481,11 @@ class _SheetViewState extends State<_SheetView>
     if (extents.isNotEmpty) {
       limit = extents.first.extent + edge;
     } else {
-      final wanted = space * options.maxExtentFactor;
+      final wanted = space * options.style.maxExtentFactor;
       limit = min(
         available,
-        edge + (options.isVertical ? wanted : min(wanted, options.maxWidth)),
+        edge +
+            (options.isVertical ? wanted : min(wanted, options.style.maxWidth)),
       );
     }
     final smallest = extents.isEmpty ? 0.0 : limit;
@@ -448,7 +496,7 @@ class _SheetViewState extends State<_SheetView>
       extent: smallest,
       canDismiss: options.canDismiss,
       // A page has no room above it to be pulled into.
-      canStretch: options.enableStretch && !hasFullPage,
+      canStretch: options.style.enableStretch && !hasFullPage,
       inset: (cross - limitedCross) / 2,
       stops: extents.isEmpty
           ? const [_noStop]
@@ -458,14 +506,22 @@ class _SheetViewState extends State<_SheetView>
             ],
     );
 
-    // What is left of the safe area at the edge once the margin is taken off.
-    double inner(double padding) => max(0, padding - edge);
-    final padding = switch (toward) {
-      Offset(dy: > 0) => safe.copyWith(top: 0, bottom: inner(safe.bottom)),
-      Offset(dy: < 0) => safe.copyWith(top: inner(safe.top), bottom: 0),
-      _ when isLeft => safe.copyWith(left: inner(safe.left), right: 0),
-      _ => safe.copyWith(left: 0, right: inner(safe.right)),
-    };
+    // What is left of the safe area once the space beside the sheet is taken off.
+    double inner(double padding, double beside) => max(0, padding - beside);
+    final beside = (wholeCross - cross) / 2;
+    final padding = options.isVertical
+        ? EdgeInsets.fromLTRB(
+            inner(safe.left, margin.left + beside),
+            toward.dy > 0 ? 0 : inner(safe.top, edge),
+            inner(safe.right, margin.right + beside),
+            toward.dy > 0 ? inner(safe.bottom, edge) : 0,
+          )
+        : EdgeInsets.fromLTRB(
+            isLeft ? inner(safe.left, edge) : 0,
+            inner(safe.top, margin.top),
+            isLeft ? 0 : inner(safe.right, edge),
+            inner(safe.bottom, margin.bottom),
+          );
 
     final core = _DismissiblePageCore(
       key: _coreKey,
@@ -524,6 +580,7 @@ class _SheetViewState extends State<_SheetView>
           controller,
           toward,
           canGrow: edge == 0,
+          keyboard: toward.dy >= 0 && margin.bottom == 0 ? keyboard : 0,
           covered: hasFullPage ? max(0, opposite - oppositeMargin) : null,
         ),
       ),
@@ -551,20 +608,25 @@ class _SheetViewState extends State<_SheetView>
             data: media
                 .copyWith(padding: padding)
                 .removeViewInsets(removeBottom: true),
-            child: widget.transition == null
-                ? core
-                : AnimatedBuilder(
-                    animation: Listenable.merge([widget.transition, _back]),
-                    builder: (context, child) => FractionalTranslation(
-                      translation: toward * _slideFraction,
-                      child: Transform.scale(
-                        scale: _backScale,
-                        alignment: Alignment(toward.dx, toward.dy),
-                        child: child,
+            child: _SheetScope(
+              inset: _isKeyboardOfOther ? 0 : _keyboard,
+              padsHidden: _padsHidden,
+              arbiter: () => _arbiter,
+              child: widget.transition == null
+                  ? core
+                  : AnimatedBuilder(
+                      animation: Listenable.merge([widget.transition, _back]),
+                      builder: (context, child) => FractionalTranslation(
+                        translation: toward * _slideFraction,
+                        child: Transform.scale(
+                          scale: _backScale,
+                          alignment: Alignment(toward.dx, toward.dy),
+                          child: child,
+                        ),
                       ),
+                      child: core,
                     ),
-                    child: core,
-                  ),
+            ),
           ),
         ),
       ),
@@ -576,6 +638,33 @@ class _SheetViewState extends State<_SheetView>
         : view;
   }
 
+  // The back button only knows routes, so the route is told to wait.
+  Widget _collapsing(Widget content) => Builder(
+        builder: (context) {
+          final arbiter = context
+              .getInheritedWidgetOfExactType<_DismissibleScope>()!
+              .arbiter;
+          return ListenableBuilder(
+            listenable: arbiter,
+            builder: (context, child) => PopScope<Object?>(
+              canPop: !widget.collapseOnBack || !arbiter.isExpanded,
+              onPopInvokedWithResult: (didPop, _) {
+                if (didPop || !widget.collapseOnBack || !arbiter.isExpanded) {
+                  return;
+                }
+                _detentBeforeKeyboard = null;
+                arbiter.animateToStop(arbiter._sheet!.stops.length - 1);
+              },
+              child: child!,
+            ),
+            child: content,
+          );
+        },
+      );
+
+  bool get _padsHidden =>
+      !widget.options.enableDrag && widget.options.detents != null;
+
   // Without a drag, the user can't open a sheet to see what a small detent
   // hides. That part counts as unsafe, so that a list ends above it. So does
   // what a full page covers of the status bar.
@@ -584,8 +673,7 @@ class _SheetViewState extends State<_SheetView>
   // what uses the padding again: a button in a [SafeArea] moves along with the
   // edge, where a single change would make it jump.
   Widget _padUnsafe(Offset toward, double? coverable, Widget child) {
-    final options = widget.options;
-    final padsHidden = !options.enableDrag && options.detents != null;
+    final padsHidden = _padsHidden;
     if (!padsHidden && coverable == null) return child;
     // The hidden part is on the side it leaves to, and the covered one opposite.
     double pad(double away, double hidden, double covered) => away < 0
@@ -605,9 +693,15 @@ class _SheetViewState extends State<_SheetView>
             final covered = coverable == null
                 ? 0.0
                 : (coverable - _positionOf(arbiter)).clamp(0.0, coverable);
+            // One that is narrower than the page it becomes is further from
+            // what is unsafe on its left and right.
+            final inset = coverable == null ? 0.0 : arbiter.inset;
             return MediaQuery(
               data: media.copyWith(
-                padding: media.padding +
+                padding: media.padding.copyWith(
+                      left: max(0, media.padding.left - inset),
+                      right: max(0, media.padding.right - inset),
+                    ) +
                     EdgeInsets.fromLTRB(
                       pad(toward.dx, hidden, covered),
                       pad(toward.dy, hidden, covered),
@@ -628,11 +722,13 @@ class _SheetViewState extends State<_SheetView>
     DismissiblePageScrollController controller,
     Offset toward, {
     required bool canGrow,
+    // The height of the keyboard right below the sheet.
+    required double keyboard,
     // How much a full page covers of what is on the opposite side of the screen,
     // or null for a sheet that never is one.
     required double? covered,
   }) {
-    final radius = widget.options.borderRadius ??
+    final radius = widget.options.style.borderRadius ??
         switch (widget.options.side) {
           DismissiblePageSide.down =>
             const BorderRadius.vertical(top: _kSheetRadius),
@@ -643,13 +739,14 @@ class _SheetViewState extends State<_SheetView>
           DismissiblePageSide.end =>
             const BorderRadiusDirectional.horizontal(start: _kSheetRadius),
         };
+    final edgeColor = widget.options.style.edgeColor;
     // Gaps in the content belong to the sheet, not to what is behind it.
     final content = Listener(
       behavior: HitTestBehavior.opaque,
       child: Focus(
         focusNode: _focusNode,
         includeSemantics: false,
-        onFocusChange: (_) => _followKeyboard(),
+        onFocusChange: _handleFocusChange,
         child: NotificationListener<NavigationNotification>(
           onNotification: (notification) {
             _canContentPop = notification.canHandlePop;
@@ -660,7 +757,14 @@ class _SheetViewState extends State<_SheetView>
             covered,
             Builder(
               key: _contentKey,
-              builder: (context) => widget.options.builder(context, controller),
+              builder: (context) {
+                final content = widget.options.builder(context, controller);
+                // Also without [collapseOnBack], or a change of it would build
+                // the content anew. A modal sheet doesn't have it.
+                return widget.transition == null
+                    ? _collapsing(content)
+                    : content;
+              },
             ),
           ),
         ),
@@ -676,15 +780,25 @@ class _SheetViewState extends State<_SheetView>
               arbiter: arbiter,
               // A floating sheet has a gap at the edge anyway.
               toward: canGrow ? toward : null,
-              child: ClipRRect(
-                borderRadius: corners,
-                // Without corners a clip would only cut off the content's
-                // shadow.
-                clipBehavior:
-                    radius.resolve(TextDirection.ltr) == BorderRadius.zero
-                        ? Clip.none
-                        : Clip.antiAlias,
-                child: child,
+              child: CustomPaint(
+                painter: edgeColor == null
+                    ? null
+                    : _EdgePainter(
+                        arbiter: arbiter,
+                        toward: canGrow ? toward : null,
+                        color: edgeColor,
+                        keyboard: keyboard,
+                      ),
+                child: ClipRRect(
+                  borderRadius: corners,
+                  // Without corners a clip would only cut off the content's
+                  // shadow.
+                  clipBehavior:
+                      radius.resolve(TextDirection.ltr) == BorderRadius.zero
+                          ? Clip.none
+                          : Clip.antiAlias,
+                  child: child,
+                ),
               ),
             );
         if (covered == null) return surface(radius, content);
@@ -712,6 +826,89 @@ class _SheetViewState extends State<_SheetView>
       },
     );
   }
+}
+
+/// What the content of a sheet can know about it.
+class _SheetScope extends InheritedWidget {
+  const _SheetScope({
+    required this.inset,
+    required this.padsHidden,
+    required this.arbiter,
+    required super.child,
+  });
+
+  /// How much of the keyboard is below the sheet, also if a Scaffold around it
+  /// made the room.
+  final double inset;
+
+  /// Whether the part that a detent hides is in [MediaQueryData.padding].
+  final bool padsHidden;
+
+  /// What moves the sheet. It is only there once the sheet is laid out.
+  final _DismissibleArbiter? Function() arbiter;
+
+  @override
+  bool updateShouldNotify(_SheetScope oldWidget) =>
+      inset != oldWidget.inset || padsHidden != oldWidget.padsHidden;
+}
+
+/// Continues the sheet at its edge of the screen: behind the keyboard, and in
+/// the gap that its content can leave while it is stretched.
+///
+/// It doesn't listen to [arbiter], or every move would paint the content again.
+/// A stretch lays the sheet out again, which paints this too.
+class _EdgePainter extends CustomPainter {
+  _EdgePainter({
+    required this.arbiter,
+    required this.toward,
+    required this.color,
+    required this.keyboard,
+  });
+
+  final _DismissibleArbiter arbiter;
+
+  /// Where the sheet is stretched from, or null if it is not at the edge.
+  final Offset? toward;
+  final Color color;
+
+  /// The height of the keyboard right below the sheet.
+  final double keyboard;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    // Both start a little earlier, so that no line shows before them.
+    if (keyboard > 0) {
+      canvas.drawRect(
+        Rect.fromLTRB(0, size.height - 1, size.width, size.height + keyboard),
+        paint,
+      );
+    }
+    final toward = this.toward;
+    if (toward == null) return;
+    final gap = -(arbiter._sheet?.along(arbiter.offset) ?? 0);
+    if (gap <= 0) return;
+    final Size(:width, :height) = size;
+    canvas.drawRect(
+      Rect.fromLTRB(
+        toward.dx > 0 ? width - gap - 1 : 0,
+        toward.dy > 0 ? height - gap - 1 : 0,
+        toward.dx < 0 ? gap + 1 : width,
+        toward.dy < 0 ? gap + 1 : height,
+      ),
+      paint,
+    );
+  }
+
+  @override
+  bool? hitTest(Offset position) => false;
+
+  @override
+  bool shouldRepaint(_EdgePainter oldDelegate) =>
+      arbiter != oldDelegate.arbiter ||
+      toward != oldDelegate.toward ||
+      color != oldDelegate.color ||
+      keyboard != oldDelegate.keyboard;
 }
 
 /// Clips a sheet at its edge of the space only, so that a shadow on its other

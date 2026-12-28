@@ -1,9 +1,11 @@
 import 'dart:math';
 import 'package:dismissible_page/dismissible_page.dart';
+import 'package:dismissible_page_example/demo/demo.dart';
 import 'package:dismissible_page_example/demo/models/demo_settings.dart';
 import 'package:dismissible_page_example/demo/models/models.dart';
 import 'package:dismissible_page_example/demo/pages/motion_lab.dart';
 import 'package:dismissible_page_example/demo/scenarios/real_world.dart';
+import 'package:dismissible_page_example/demo/pages/sheets_home.dart';
 import 'package:dismissible_page_example/demo/pages/showcase_gallery.dart';
 import 'package:dismissible_page_example/demo/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,14 +22,41 @@ class DismissiblePageDemo extends StatefulWidget {
 class _DismissiblePageDemoState extends State<DismissiblePageDemo> {
   DismissiblePageModel get pageModel => DemoSettings.of(context);
 
+  int _tab = 0;
+
   @override
   Widget build(BuildContext context) {
+    final showsPages = _tab == 0;
     return Scaffold(
       floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-      floatingActionButton: _propertiesButton(),
-      body: SingleChildScrollView(
+      // Its settings are those of a page, sheets have their own.
+      floatingActionButton: showsPages ? _propertiesButton() : null,
+      bottomNavigationBar: NavigationBar(
+        backgroundColor: Colors.white,
+        indicatorColor: accentColor.withValues(alpha: 0.2),
+        selectedIndex: _tab,
+        onDestinationSelected: (tab) => setState(() => _tab = tab),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.web_stories_outlined),
+            selectedIcon: Icon(Icons.web_stories),
+            label: 'Pages',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.call_to_action_outlined),
+            selectedIcon: Icon(Icons.call_to_action),
+            label: 'Sheets',
+          ),
+        ],
+      ),
+      // Only the open tab is built, so that a Hero never flies to the other.
+      body: showsPages ? _pages() : const SheetsHome(),
+    );
+  }
+
+  Widget _pages() => SingleChildScrollView(
+        key: const PageStorageKey('pages'),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.end,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(height: max(20, MediaQuery.of(context).padding.top)),
@@ -40,9 +69,7 @@ class _DismissiblePageDemoState extends State<DismissiblePageDemo> {
             const SizedBox(height: 100),
           ],
         ),
-      ),
-    );
-  }
+      );
 
   Widget _propertiesButton() {
     return Hero(

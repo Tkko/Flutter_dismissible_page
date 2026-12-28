@@ -343,7 +343,9 @@ void main() {
       await benchmark.measure('sheet_scaled_background', buildsContent: true,
           () async {
         page.showDismissibleSheet<void>(
-          scaleBackground: true,
+          style: const DismissibleSheetStyle(
+            scaleBackground: true,
+          ),
           builder: (_, controller) => _Content(controller: controller),
         );
         await benchmark.settle();
@@ -362,10 +364,12 @@ void main() {
       await benchmark.measure('sheet_floating_blur', buildsContent: true,
           () async {
         page.showDismissibleSheet<void>(
-          maxExtentFactor: 0.6,
-          margin: const EdgeInsets.all(12),
-          borderRadius: BorderRadius.circular(28),
-          barrierBlur: 8,
+          style: DismissibleSheetStyle(
+            maxExtentFactor: 0.6,
+            margin: const EdgeInsets.all(12),
+            borderRadius: BorderRadius.circular(28),
+            barrierBlur: 8,
+          ),
           builder: (_, controller) => _Content(controller: controller),
         );
         await benchmark.settle();
@@ -399,8 +403,10 @@ void main() {
       await benchmark.measure('sheet_side', buildsContent: true, () async {
         page.showDismissibleSheet<void>(
           side: DismissiblePageSide.end,
-          maxExtentFactor: 0.7,
-          maxWidth: 400,
+          style: const DismissibleSheetStyle(
+            maxExtentFactor: 0.7,
+            maxWidth: 400,
+          ),
           builder: (_, controller) => _Content(controller: controller),
         );
         await benchmark.settle();
@@ -418,7 +424,9 @@ void main() {
     testWidgets('is stretched', (tester) async {
       final (benchmark, page) = await pump(tester);
       page.showDismissibleSheet<void>(
-        maxExtentFactor: 0.6,
+        style: const DismissibleSheetStyle(
+          maxExtentFactor: 0.6,
+        ),
         builder: (_, controller) => _Content(controller: controller),
       );
       await benchmark.settle();
@@ -450,6 +458,7 @@ void main() {
         ),
       );
       page.showDismissibleSheet<void>(
+        style: const DismissibleSheetStyle(edgeColor: Colors.white),
         builder: (_, controller) => _Content(controller: controller),
       );
       await benchmark.settle();

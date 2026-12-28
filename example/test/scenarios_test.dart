@@ -10,6 +10,7 @@ import 'package:dismissible_page_example/demo/scenarios/share_sheet.dart';
 import 'package:dismissible_page_example/demo/scenarios/sheet_lab.dart';
 import 'package:dismissible_page_example/demo/scenarios/shop.dart';
 import 'package:dismissible_page_example/demo/scenarios/today.dart';
+import 'package:dismissible_page_example/demo/sheets/sheet_use_cases.dart';
 import 'package:dismissible_page_example/demo/widgets/dismissible_screen.dart';
 import 'package:dismissible_page_example/demo/widgets/expanding_hero.dart';
 import 'package:material_ui/material_ui.dart';
@@ -56,6 +57,26 @@ void main() {
       );
       expect(find.text(title), findsOneWidget);
     }
+  });
+
+  testWidgets('the Sheets tab lists every sheet, and opens them',
+      (tester) async {
+    await pumpApp(tester, const DismissiblePageDemo());
+    expect(find.text('Properties'), findsOneWidget);
+    await tester.tap(find.text('Sheets'));
+    await tester.pumpAndSettle();
+    expect(find.text('Properties'), findsNothing);
+    for (final useCase in sheetUseCases) {
+      await tester.scrollUntilVisible(
+        find.text(useCase.title),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+    }
+    await tester.tap(find.text('Upload'));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(NavigationBar).hitTestable(), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   group('every scenario screen is dismissible', () {
@@ -387,6 +408,8 @@ void main() {
   testWidgets('comments sheet scrolls, then closes from the top of its list',
       (tester) async {
     await pumpApp(tester, const DismissiblePageDemo());
+    await tester.tap(find.text('Sheets'));
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('Comments sheet'),
       300,
