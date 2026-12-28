@@ -169,6 +169,20 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a screen reader can open a story', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: StoriesRow())),
+    );
+    expect(
+      tester.getSemantics(
+        find.bySemanticsLabel('Stories of Nina'),
+      ),
+      isSemantics(isButton: true, hasTapAction: true),
+    );
+    semantics.dispose();
+  });
+
   testWidgets('stories turn to the next author, and leave by a drag',
       (tester) async {
     await pumpApp(tester, const DemoHome());

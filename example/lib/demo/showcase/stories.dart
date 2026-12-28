@@ -45,6 +45,7 @@ class _StoriesRowState extends State<StoriesRow> {
             return Semantics(
               button: true,
               label: 'Stories of ${author.name}',
+              onTap: () => _open(index),
               excludeSemantics: true,
               child: GestureDetector(
                 onTap: () => _open(index),
