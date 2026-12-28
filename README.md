@@ -682,7 +682,7 @@ PRs are welcome. Target `main`: CI and performance benchmarks run for pull reque
 Two checks keep sheets smooth:
 
 - `flutter test` looks at every millisecond of a sheet's movements and fails when it jumps (`test/dismissible_sheet_motion_test.dart`).
-- `scripts/run_perf_benchmarks.sh` measures real frames in profile mode, for every pull request and before every release. Before a release, also run it with `--android` on a real phone, since a Mac hides slow frames.
+- `scripts/run_perf_benchmarks.sh` measures real frames in profile mode, for every pull request and before every release. CI runs it on an Android emulator, which has no real GPU, so only build times count there. Before a release, also run it with `--android` on a real phone.
 
 ---
 

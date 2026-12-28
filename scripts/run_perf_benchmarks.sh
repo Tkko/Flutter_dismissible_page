@@ -9,8 +9,9 @@
 # fails when a sheet misses its frame budget in all of its runs. Pages run once,
 # so a stall of the machine can't be told from jank there: they only warn.
 #
-# Before a release, also run it with --android on a real phone: a Mac is much
-# faster than what most people use.
+# CI runs the sheets on an Android emulator with a small screen. That has no real
+# GPU, so only the build times count there. Before a release, also run it with
+# --android on a real phone, which measures drawing and dropped frames too.
 #
 # Keep the app visible while it runs. Nothing is drawn, or measured, behind
 # another window.
@@ -132,7 +133,7 @@ run_ios() {
   echo -e "${GREEN}✓ iOS test completed!${NC}\n"
 }
 
-# 4. Android Benchmark, on a real phone
+# 4. Android Benchmark, on a real phone unless --device names an emulator
 run_android() {
   local ADB DEVICE="$DEVICE_ID"
   ADB="$(command -v adb || echo "${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb")"
@@ -152,7 +153,11 @@ run_android() {
   # Nothing is drawn while the screen is off. A screen lock stays locked.
   "$ADB" -s "$DEVICE" shell input keyevent KEYCODE_WAKEUP
   "$ADB" -s "$DEVICE" shell wm dismiss-keyguard
-  drive -d "$DEVICE" --profile
+  if [[ "$DEVICE" == emulator-* ]]; then
+    export PERF_BUILD_ONLY=true
+  fi
+  # With DDS, the driver loses its connection during the benchmark of pages.
+  drive -d "$DEVICE" --profile --no-dds
   echo -e "${GREEN}✓ Android benchmark completed!${NC}\n"
 }
 

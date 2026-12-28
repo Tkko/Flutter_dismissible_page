@@ -17,14 +17,23 @@ Map<String, dynamic> _medianOf(List<dynamic> runs) {
   return {for (final key in first.keys) key: pick(key)};
 }
 
+/// Whether only the build times count, as on an emulator.
+///
+/// It draws without a real GPU, so its raster times and dropped frames say
+/// nothing about a phone.
+final _buildOnly = Platform.environment['PERF_BUILD_ONLY'] == 'true';
+
 /// Whether frames took too long, other than those that build new content.
 bool _isSlow(Map<String, dynamic> values, int contentBuilds) {
   num value(String key) => values[key] as num;
   const budget = 1000 / 60;
-  return value('missed_frame_build_budget_count') > contentBuilds ||
+  if (value('missed_frame_build_budget_count') > contentBuilds ||
       value('worst_frame_build_time_millis') > 2 * budget ||
-      value('90th_percentile_frame_build_time_millis') > budget ||
-      value('90th_percentile_frame_rasterizer_time_millis') > budget ||
+      value('90th_percentile_frame_build_time_millis') > budget) {
+    return true;
+  }
+  if (_buildOnly) return false;
+  return value('90th_percentile_frame_rasterizer_time_millis') > budget ||
       value('missed_frame_rasterizer_budget_count') > 0;
 }
 
@@ -40,10 +49,12 @@ String _sheetStatus(List<dynamic> runs, int contentBuilds) {
   );
   if (allSlow) return 'FAIL [Jank]';
   final median = _medianOf(runs);
+  final dropped = median['dropped_frame_count'] as num;
   if (_isSlow(median, contentBuilds) ||
-      (median['dropped_frame_count'] as num) > contentBuilds) {
+      !_buildOnly && dropped > contentBuilds) {
     return 'WARN [Stalls]';
   }
+  if (_buildOnly) return 'PASS [build]';
   const fast = 1000 / 120;
   return (median['90th_percentile_frame_build_time_millis'] as num) <= fast &&
           (median['90th_percentile_frame_rasterizer_time_millis'] as num) <=
@@ -171,9 +182,10 @@ Future<void> main() => integrationDriver(
             );
           } else if (missedBuild > 0 ||
               worstBuild > 8.0 ||
-              missedRaster > 1 ||
-              p90Raster > 16.67) {
+              !_buildOnly && (missedRaster > 1 || p90Raster > 16.67)) {
             status = 'FAIL [Jank]';
+          } else if (_buildOnly) {
+            status = 'PASS [build]';
           } else if (worstRaster <= 8.33 && worstBuild <= 4.0) {
             status = 'PASS [120fps]';
           } else if (p90Raster <= 8.33 && worstBuild <= 4.0) {
@@ -208,7 +220,7 @@ Future<void> main() => integrationDriver(
               'gaps': reportData['gaps'],
             },
             'build_budget': '< 4.00ms',
-            'raster_target': '< 8.33ms (120fps)',
+            'raster_target': _buildOnly ? '-' : '< 8.33ms (120fps)',
             'status': status,
           });
 
@@ -219,7 +231,7 @@ Future<void> main() => integrationDriver(
               '${worstBuild.toStringAsFixed(2)}ms',
               '${worstRaster.toStringAsFixed(2)}ms',
               '< 4.00ms',
-              '< 8.33ms (120fps)',
+              _buildOnly ? '-' : '< 8.33ms (120fps)',
               dropped?.toString() ?? '-',
               status,
             ),
@@ -265,7 +277,7 @@ Future<void> main() => integrationDriver(
           }
         } else {
           stdout.writeln(
-            'SUCCESS: All scenarios stayed within the 60fps/120fps performance budget.',
+            'SUCCESS: All scenarios stayed within the performance budget.',
           );
         }
       },

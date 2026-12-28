@@ -15,10 +15,12 @@ permissions:
   contents: read
 
 jobs:
-  benchmark-macos:
-    name: macOS Desktop Benchmark (--profile)
-    runs-on: macos-latest
-    timeout-minutes: 25
+  # The emulator has no real GPU, so only the build times count here. Drawing is
+  # measured on a phone, see scripts/run_perf_benchmarks.sh.
+  benchmark-android:
+    name: Android Emulator Benchmark (--profile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout Repository
@@ -42,8 +44,32 @@ jobs:
       - name: Install Example Dependencies
         run: cd example && flutter pub get
 
-      - name: Run Performance Benchmark (macOS Profile Mode)
-        run: ./scripts/run_perf_benchmarks.sh --macos
+      - name: Set up Java
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Enable KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run Performance Benchmark (Android Profile Mode)
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # Without animations there is nothing to measure.
+          disable-animations: false
+          # Drawing a large screen without a GPU would slow down the builds too.
+          script: |
+            adb -s emulator-5554 shell wm size 360x720
+            adb -s emulator-5554 shell wm density 160
+            ./scripts/run_perf_benchmarks.sh --android --sheets --device emulator-5554
 
       - name: Publish Benchmark Summary to GitHub Actions Summary
         if: always()
@@ -51,19 +77,22 @@ jobs:
           python3 -c "
           import json, os
           scenarios = []
-          for name in ('performance_summary.json', 'performance_summary_sheets.json'):
+          for name in ('performance_summary_sheets.json',):
               path = 'example/build/' + name
               if os.path.exists(path):
                   with open(path) as f:
                       scenarios += json.load(f).get('scenarios', [])
 
-          print('### 🚀 macOS E2E Performance Benchmark Results\n')
-          print('Sheets show the median of five runs, and fail the job if all of them have jank. Pages run once, and only warn.\n')
-          print('| Scenario | Avg Build (UI) | Worst Build (UI) | Worst Raster (GPU) | Dropped Frames | Build Budget | Raster Target | Status |')
-          print('| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |')
+          print('### 🚀 Android Emulator Performance Benchmark Results\n')
+          print('Only build times count: the emulator has no real GPU.\n')
+          print('Each scenario shows the median of five runs, and fails the job if all of them have slow builds.\n')
+          print('| Scenario | Avg Build (UI) | Worst Build (UI) | Status |')
+          print('| :--- | :---: | :---: | :---: |')
           for s in scenarios:
               status_raw = s.get('status', '')
-              if '120fps' in status_raw:
+              if 'build' in status_raw:
+                  status = '✅ PASS (Build)'
+              elif '120fps' in status_raw:
                   status = '✅ PASS (120 FPS)'
               elif '60fps' in status_raw:
                   status = '⚡ PASS (60 FPS)'
@@ -71,16 +100,14 @@ jobs:
                   status = '⚠️ WARN (Stalls)'
               else:
                   status = '❌ FAIL (Jank)'
-              build_budget = s.get('build_budget', '< 4.00ms')
-              raster_target = s.get('raster_target', '< 8.33ms (120fps)')
-              print(f\"| **{s['scenario']}** | {s['avg_build_ms']:.2f} ms | {s['worst_build_ms']:.2f} ms | {s['worst_raster_ms']:.2f} ms | {s.get('dropped_frame_count', '-')} | {build_budget} | {raster_target} | {status} |\")
+              print(f\"| **{s['scenario']}** | {s['avg_build_ms']:.2f} ms | {s['worst_build_ms']:.2f} ms | {status} |\")
           " >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Performance Artifact
         if: always()
         uses: ./.github/workflow-actions/.github/actions/upload-test-diagnostics
         with:
-          name: performance-summary-macos
+          name: performance-summary-android
           retention-days: 90
           path: |
             example/build/*.timeline.json
