@@ -78,5 +78,16 @@ const double _kReducedMotionFactor = 0.05;
 /// The same value as Material's `Colors.black54`.
 const Color _kSheetBarrierColor = Color(0x8A000000);
 
+/// Where lists in a page use its controller by themselves, as Flutter does it.
+const Set<TargetPlatform> _kMobilePlatforms = {
+  TargetPlatform.android,
+  TargetPlatform.iOS,
+  TargetPlatform.fuchsia,
+};
+
+/// Where lists in a sheet do. Flutter leaves out desktops, where a list would
+/// then not move the sheet.
+final Set<TargetPlatform> _kAllPlatforms = TargetPlatform.values.toSet();
+
 /// Fully transparent, the same value as Material's `Colors.transparent`.
 const Color _kTransparent = Color(0x00000000);

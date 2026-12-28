@@ -39,7 +39,8 @@ class DismissibleSheet extends StatelessWidget {
   final DismissibleSheetBuilder builder;
 
   /// Called when the sheet was dragged away and has left the screen. Remove it
-  /// then. Null keeps the sheet on screen.
+  /// then, or bring it back later with [DismissibleSheetController.animateTo].
+  /// Null keeps the sheet on screen.
   final VoidCallback? onDismissed;
 
   /// See [DismissibleSheetPage.side].

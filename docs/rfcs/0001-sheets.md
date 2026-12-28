@@ -94,9 +94,11 @@ GoRoute(
 
 Documented and tested, with no new API: tabs, sticky footer, text fields, `AnimatedSize`, nested `Navigator`, and a drag handle that apps can copy.
 
-One trap to document: a list that relies on the inherited controller closes the sheet on Android but **not on macOS**, because Flutter only shares the primary controller automatically on mobile. We confirmed this with tabs. Lists should get the `controller` explicitly.
+A list without a controller of its own uses the sheet's on every platform. Flutter shares the primary controller by itself on mobile only, so the sheet turns it on for desktops too. `DismissiblePage` keeps Flutter's default.
 
-A second one for nested navigators: the page below stays mounted, so after a push the `controller` has **two** lists attached. Pulling the sheet closed still works, but `controller.offset` throws while both are attached. `jumpTo` and `animateTo` would move both lists.
+Pull-to-refresh and a pull that moves the sheet are the same gesture. A list with `primary: false` or its own controller refreshes, and the sheet moves by its header.
+
+One trap to document, for nested navigators: the page below stays mounted, so after a push the `controller` has **two** lists attached. Pulling the sheet closed still works, but `controller.offset` throws while both are attached. `jumpTo` and `animateTo` would move both lists.
 
 ## Design: snap points
 
@@ -121,7 +123,7 @@ sheet.animateTo(const DismissibleSheetDetent.fraction(0.9));
 
 - `DismissibleSheetDetent` is a sealed value type.
 - `DismissibleSheetController` is a `Listenable` with `detent`, `extent` (visible pixels), `isAttached`, `animateTo` and `dismiss`. It also notifies when its sheet appears or goes away.
-- `animateTo` takes one of the declared detents; another one is an assertion error. It also asserts when no sheet is attached. During a drag, it cancels the drag and then animates. While the sheet is closing, it does nothing.
+- `animateTo` takes one of the declared detents; another one is an assertion error. It also asserts when no sheet is attached. During a drag, it cancels the drag and then animates. While the sheet is closing, it does nothing. A persistent sheet that left but was not removed comes back.
 - Without `detents`, the sheet fits its content. Mixing "fit content" with fixed detents is left out, because one layout can't be both.
 - With `detents`, `maxExtentFactor` is not used.
 
@@ -177,8 +179,9 @@ For a page, "offset is not zero" means two things that detents separate:
 4. **Keyboard:** when it opens at a low detent, move to the largest one, or the focused field can be off-screen. When it closes, or a field outside the sheet takes it, return to the previous detent, unless the user moved the sheet meanwhile.
 5. **Size changes** (rotation, keyboard): keep the current detent and recompute its offset without animating.
    If the app changes the detents during a drag, the sheet stays under the finger.
-6. **Lists without our controller:** these use the notification fallback, which scrolls the list and moves the sheet together. So they move the sheet only when the drag starts at the edge of the list, and a text field that is scrolled can't close it. To open fully first and then scroll, a list needs the controller, and the docs must say so.
+6. **Lists without our controller:** these only scroll and never move a sheet. Such a list reports a scroll after it happened, so a sheet that followed it would move together with the list. Pages keep the notification fallback, because apps already rely on it.
 7. **Lists too short to scroll:** these don't take the drag, so the page's own gesture has to expand the sheet. Both are tested.
+8. **Scrolled lists at a small detent:** the list can still be scrolled there, for example after the keyboard closed. A pull towards closing then scrolls it back first, as in a fully open sheet. Moving the sheet instead would close it when the user only wants the top of the list.
 
 ### Risks
 
@@ -233,9 +236,9 @@ Stack(
 | --- | --- |
 | **Android's back gesture** | A modal sheet gets up to 48 px narrower, held at its edge, and leaves from there. The scale is uniform, so text is not distorted. A `PopScope`, a local history entry, or a page of a navigator in the sheet goes first, without moving the sheet. For such a page the navigator needs a `NavigatorPopHandler` or predictive page transitions, as anywhere in Flutter. A persistent sheet ignores the gesture |
 | **Reduced motion** | With `disableAnimations`, a sheet moves to a detent or off-screen in 5% of the time, as `AnimationController` does for its transition. A drag still follows the finger. iOS reports its setting as `reduceMotion`, which Flutter's own transitions ignore too |
-| **Mouse wheel** | It opens the sheet by one detent at a time, and scrolls the list once fully open. It never closes the sheet |
+| **Mouse wheel** | It opens the sheet by one detent at a time, and scrolls the list once fully open. It never closes the sheet. Outside the `dragRegion` it only scrolls the list |
 
-**Known limit:** without `enableDrag`, a list at a small detent can't show its last items, because the sheet is laid out at its largest one.
+**Without `enableDrag`**, the user can't open a sheet to see what a small detent hides. That part is added to `MediaQuery.padding`, so a list without its own `padding`, and a `SafeArea`, end above it.
 
 ### Later
 
@@ -270,4 +273,4 @@ A dialog on wide screens, expanding to fullscreen, foldables (`anchorPoint`).
 - The back gesture on a device with Android 13 or later. It is tested with simulated events only.
 - A field in a sheet with detents, on a real device. The keyboard was tried there in a sheet without detents only.
 - A real iPhone. Sheets were tried on a Galaxy S10e (Android 12) and in the iOS 27 simulator.
-- Speed on devices weaker than the S10e. A drag with `barrierBlur` ran at 60 fps there.
+- Speed on devices weaker than the Essential Phone (2017). `barrierBlur` had three late frames each time there, until it skipped the weakest blurs, which Impeller draws at full resolution.

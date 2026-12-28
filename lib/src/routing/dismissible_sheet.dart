@@ -99,7 +99,8 @@ class DismissibleSheetPage<T> extends Page<T> {
 
   /// Whether the sheet can be dragged, also from a list in it. Without it, the
   /// barrier, the back button and code still close the sheet. With [detents],
-  /// the end of a list in it is then only visible at the largest one.
+  /// what a small one hides is then added to [MediaQueryData.padding], so that
+  /// a list without a padding of its own can still show its end.
   final bool enableDrag;
 
   /// Whether the sheet follows a drag a little past its largest size, and gets
@@ -245,9 +246,11 @@ mixin _SheetRoute<T> on ModalRoute<T> {
 
   final GlobalKey<_SheetViewState> _viewKey = GlobalKey();
 
-  // How far the sheet was dragged away, and how far it is open, from 0 to 1.
-  final ValueNotifier<({double dismissed, double expanded})> _position =
-      ValueNotifier((dismissed: 0, expanded: 1));
+  // How far the sheet was dragged away, for the barrier, and how much the page
+  // behind makes room for it, both from 0 to 1. Apart, so that a drag between
+  // two detents only rebuilds what follows it.
+  final ValueNotifier<double> _dismissed = ValueNotifier(0);
+  final ValueNotifier<double> _expanded = ValueNotifier(1);
   bool _isDisposed = false;
 
   // How far out the transition has the sheet, from 0 to 1.
@@ -271,7 +274,8 @@ mixin _SheetRoute<T> on ModalRoute<T> {
   void dispose() {
     _isDisposed = true;
     _curved.dispose();
-    _position.dispose();
+    _dismissed.dispose();
+    _expanded.dispose();
     super.dispose();
   }
 
@@ -296,9 +300,8 @@ mixin _SheetRoute<T> on ModalRoute<T> {
   void _startLeaving() {
     // The route has to stay until the sheet is off-screen. A transition that is
     // reversed halfway takes half of its duration, so that is made up for.
-    final exit = _options.motion.exit;
     final duration =
-        exit is DismissiblePageCurveExit ? exit.duration : _kDismissDuration;
+        _viewKey.currentState?._arbiter?.exitDuration ?? _kDismissDuration;
     controller?.reverseDuration = duration * (1 / max(animation!.value, 0.01));
   }
 
@@ -341,16 +344,25 @@ mixin _SheetRoute<T> on ModalRoute<T> {
     _viewKey.currentState?._comeBack();
   }
 
+  /// The blur at [visibility], without weak blurs. Impeller draws those at full
+  /// resolution, and only shrinks the image from about 6 physical pixels on. On
+  /// a slow phone, a frame then takes about half as long.
+  double _blurSigma(double visibility, double pixelRatio) {
+    final sigma = _options.barrierBlur * visibility;
+    final least = min(6 / pixelRatio, 3.0);
+    if (sigma >= least || _options.barrierBlur < least) return sigma;
+    return sigma < least / 2 ? 0 : least;
+  }
+
   @override
   Widget buildModalBarrier() => ListenableBuilder(
-        listenable: Listenable.merge([animation, _position]),
+        listenable: Listenable.merge([animation, _dismissed]),
         builder: (context, _) {
           // Heroes keep the route offstage for a frame, with an animation that
           // is complete.
           final visibility = offstage
               ? 0.0
-              : animation!.value.clamp(0.0, 1.0) *
-                  (1 - _position.value.dismissed);
+              : animation!.value.clamp(0.0, 1.0) * (1 - _dismissed.value);
           final barrier = ModalBarrier(
             color: barrierColor.withValues(alpha: barrierColor.a * visibility),
             dismissible: barrierDismissible,
@@ -359,7 +371,10 @@ mixin _SheetRoute<T> on ModalRoute<T> {
             barrierSemanticsDismissible: semanticsDismissible,
           );
           if (_options.barrierBlur == 0) return barrier;
-          final sigma = _options.barrierBlur * visibility;
+          final sigma = _blurSigma(
+            visibility,
+            MediaQuery.devicePixelRatioOf(context),
+          );
           // Clipped, or it would blur what is around a nested navigator too.
           return ClipRect(
             child: BackdropFilter(
@@ -387,15 +402,13 @@ mixin _SheetRoute<T> on ModalRoute<T> {
   ) =>
       ListenableBuilder(
         listenable: Listenable.merge(
-          [secondaryAnimation, if (!_isDisposed) _position],
+          [secondaryAnimation, if (!_isDisposed) _expanded],
         ),
         builder: (context, child) {
-          final (:dismissed, :expanded) = _position.value;
           final amount = Curves.easeOutCubic.transform(
                 secondaryAnimation.value.clamp(0.0, 1.0),
               ) *
-              (1 - dismissed) *
-              expanded;
+              _expanded.value;
           final top = MediaQuery.paddingOf(context).top;
           // Behind a route that is not opaque, such as another sheet, are the
           // pages below it, which black would hide.
@@ -443,8 +456,10 @@ mixin _SheetRoute<T> on ModalRoute<T> {
           onDismissStart: _startLeaving,
           onBackStart: _mayFollowBack,
           onBackCommit: _goBack,
-          onMove: (dismissed, expanded) =>
-              _position.value = (dismissed: dismissed, expanded: expanded),
+          onMove: (dismissed, expanded) {
+            _dismissed.value = dismissed;
+            _expanded.value = (1 - dismissed) * expanded;
+          },
         ),
       );
 }

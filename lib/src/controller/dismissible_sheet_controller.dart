@@ -23,7 +23,8 @@ class DismissibleSheetController extends ChangeNotifier {
 
   /// Moves the sheet to [detent], which has to be one of its detents.
   ///
-  /// A drag in progress is cancelled. Does nothing while the sheet leaves.
+  /// A drag in progress is cancelled. Does nothing while the sheet leaves. A
+  /// [DismissibleSheet] that has left, but was not removed, comes back.
   void animateTo(DismissibleSheetDetent detent) {
     assert(isAttached, 'The controller is not attached to a sheet.');
     _sheet?._animateTo(detent);

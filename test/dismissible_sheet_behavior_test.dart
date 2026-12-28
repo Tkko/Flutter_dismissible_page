@@ -364,7 +364,7 @@ void main() {
     });
   });
 
-  group('at a small detent, a scrollable without the controller', () {
+  group('a scrollable without the controller', () {
     for (final physics in const <ScrollPhysics>[
       ClampingScrollPhysics(),
       BouncingScrollPhysics(),
@@ -399,39 +399,67 @@ void main() {
         return gesture;
       }
 
-      testWidgets('scrolls without the sheet, $physics', (tester) async {
-        final own = await open(tester, 500);
-        for (final by in [150.0, -150.0]) {
-          final before = own.offset;
-          final gesture = await drag(tester, by);
-          expect(_top(tester), _halfTop);
-          expect((own.offset - before) * by, lessThan(0));
-          await tester.pump(const Duration(milliseconds: 300));
-          await gesture.up();
-          await tester.pumpAndSettle();
-          expect(_top(tester), _halfTop);
-        }
+      for (final offset in [0.0, 500.0]) {
+        testWidgets('only scrolls, from $offset, $physics', (tester) async {
+          final own = await open(tester, offset);
+          for (final by in [-150.0, 100.0, 250.0]) {
+            final before = own.offset;
+            final gesture = await drag(tester, by);
+            expect(_top(tester), _halfTop);
+            if (by < 0) expect(own.offset, greaterThan(before));
+            await tester.pump(const Duration(milliseconds: 300));
+            await gesture.up();
+            await tester.pumpAndSettle();
+            expect(_top(tester), _halfTop);
+          }
+        });
+      }
+
+      testWidgets('does not close a sheet with a fling, $physics',
+          (tester) async {
+        await open(tester, 0);
+        await tester.flingFrom(
+          const Offset(400, 400),
+          const Offset(0, 180),
+          3000,
+        );
+        await tester.pumpAndSettle();
+        expect(_top(tester), _halfTop);
       });
 
-      testWidgets('closes the sheet from its top, $physics', (tester) async {
-        await open(tester, 0);
-        // A bouncing list resists, so this is longer than the threshold.
+      testWidgets('leaves a page around the sheet alone, $physics',
+          (tester) async {
+        final own = ScrollController();
+        addTearDown(own.dispose);
+        var dismissed = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DismissiblePage(
+              onDismissed: () => dismissed++,
+              direction: DismissiblePageDismissDirection.down,
+              child: DismissibleSheet(
+                detents: const [_half, _full],
+                builder: (_, __) => Material(
+                  key: _sheet,
+                  child: ListView.builder(
+                    controller: own,
+                    physics: physics,
+                    itemExtent: 50,
+                    itemCount: 50,
+                    itemBuilder: (_, index) => Text('Item $index'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
         final gesture = await drag(tester, 250);
-        expect(_top(tester), greaterThan(_halfTop + 80));
-        await tester.pump(const Duration(milliseconds: 300));
+        expect(_top(tester), _halfTop);
         await gesture.up();
         await tester.pumpAndSettle();
-        expect(find.byKey(_sheet), findsNothing);
-      });
-
-      testWidgets('opens the sheet from its top, $physics', (tester) async {
-        await open(tester, 0);
-        final gesture = await drag(tester, -200);
-        expect(_top(tester), lessThan(_halfTop - 100));
-        await tester.pump(const Duration(milliseconds: 300));
-        await gesture.up();
-        await tester.pumpAndSettle();
-        expect(_top(tester), _fullTop);
+        expect(_top(tester), _halfTop);
+        expect(dismissed, 0);
       });
     }
 
@@ -499,16 +527,13 @@ void main() {
   }
 
   group('detents that change during a drag', () {
-    // With the sheet's own controller, with another one, and without a list.
-    for (final content in ['a list', 'another list', 'no list']) {
+    for (final content in ['a list', 'no list']) {
       for (final (name, detents) in [
         ('smaller', const [_half, DismissibleSheetDetent.fraction(0.65)]),
         ('larger', const [_half, DismissibleSheetDetent.fraction(1)]),
       ]) {
         testWidgets('keep the sheet under the finger: $content, $name',
             (tester) async {
-          final own = ScrollController();
-          addTearDown(own.dispose);
           var current = const [_half, _full];
           var dismissed = 0;
           late StateSetter setState;
@@ -522,7 +547,6 @@ void main() {
                     onDismissed: () => dismissed++,
                     builder: (_, c) => switch (content) {
                       'a list' => _list(c),
-                      'another list' => _list(own),
                       _ => const Material(
                           key: _sheet,
                           child: SizedBox.expand(),

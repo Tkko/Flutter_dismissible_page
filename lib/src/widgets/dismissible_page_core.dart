@@ -362,10 +362,10 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
   // A wheel over a sheet, where no list takes it: there is none, or it is too
   // short to scroll.
   void _handlePointerSignal(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent ||
-        !_arbiter.takesWheel(event.scrollDelta)) {
-      return;
-    }
+    if (event is! PointerScrollEvent) return;
+    // Also for a list, which acts on the wheel after this.
+    _arbiter.isWheelInRegion = _arbiter.isInDragRegion(event.position);
+    if (!_arbiter.takesWheel(event.scrollDelta)) return;
     GestureBinding.instance.pointerSignalResolver.register(event, (_) {
       _arbiter.handleWheel();
       event.respond(allowPlatformDefault: false);
@@ -484,24 +484,6 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
     }
   }
 
-  // Whether a scroll by [source] moves a sheet that is not fully open. It rests
-  // like that at a smaller detent, where a list or a text field that is scrolled
-  // away from its edge just scrolls. A page only gets there by a drag.
-  bool _mayScrollSheet(
-    Object source,
-    _ScrollGesture gesture,
-    ScrollMetrics metrics,
-  ) {
-    final sheet = widget.sheet;
-    if (sheet == null || _arbiter.isDragging && _arbiter.driver == source) {
-      return true;
-    }
-    final toStart = _physicalScrollDelta(1, metrics.axisDirection);
-    final pull =
-        metrics.axis == Axis.vertical ? Offset(0, toStart) : Offset(toStart, 0);
-    return sheet.along(pull) > 0 ? gesture.beganAtStart : gesture.beganAtEnd;
-  }
-
   // A reverse scroll that reaches the origin stops the page there, and the rest
   // of the gesture belongs to the list. Carrying on through the origin would
   // drag the page away on the other side, and dismiss it. Taking the drag first
@@ -517,7 +499,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
 
   // Whether a page inside this one, around the scrollable at [context], has the
   // scroll: it follows the finger, waits for a confirmation or leaves. It got
-  // the notification first.
+  // the notification first. A sheet has every scroll in it.
   bool _isTakenByInnerPage(BuildContext? context) {
     InheritedElement? scopeOf(BuildContext? context) =>
         context?.getElementForInheritedWidgetOfExactType<_DismissibleScope>();
@@ -526,7 +508,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
     while (element != null) {
       final arbiter = (element.widget as _DismissibleScope).arbiter;
       if (arbiter == _arbiter) return false;
-      if (arbiter.isBusy) return true;
+      if (arbiter.isBusy || arbiter._sheet != null) return true;
       Element? parent;
       element.visitAncestorElements((ancestor) {
         parent = ancestor;
@@ -543,7 +525,9 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
   final Expando<_ScrollGesture> _scrollGestures = Expando();
 
   bool _onScrollNotification(ScrollNotification notification) {
-    if (notification.depth != 0) {
+    // Only a list with its controller moves a sheet. Another one has already
+    // scrolled when it reports that, so both would move at once.
+    if (notification.depth != 0 || widget.sheet != null) {
       return false;
     }
 
@@ -626,7 +610,6 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
       }
 
       if (!gesture.inRegion ||
-          _arbiter.isIgnored(gesture.pointer) ||
           widget.direction == DismissiblePageDismissDirection.none ||
           _isTakenByInnerPage(scrollContext)) {
         return false;
@@ -642,8 +625,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
       }
 
       // If page is currently offset, consume reverse scroll back towards origin
-      if (currentCoord != 0 &&
-          _mayScrollSheet(source, gesture, notification.metrics)) {
+      if (currentCoord != 0) {
         // The list resists a drag that grabbed its bounce, and such a drag only
         // dismisses by distance, so the page follows the finger instead.
         final physicalDelta = gesture.beganInBounce
@@ -723,12 +705,26 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
     return _DismissibleScope(arbiter: _arbiter, child: _buildContent(context));
   }
 
+  final GlobalKey _transformKey = GlobalKey();
+
+  // A leaving sheet that gets another size is moved during layout, after it was
+  // built. Waiting for the next build would show it at the wrong place first.
+  void _placeLeavingSheet() {
+    if (widget.sheet == null || !_arbiter.isDismissing) return;
+    final transform = _transformKey.currentContext?.findRenderObject();
+    if (transform is! RenderTransform) return;
+    final offset = _arbiter.offset;
+    transform.transform = Matrix4.translationValues(offset.dx, offset.dy, 0);
+  }
+
   Widget _buildContent(BuildContext context) {
     final effectiveController = _effectiveController;
     final contentWithController = RepaintBoundary(
       key: _contentKey,
       child: PrimaryScrollController(
         controller: effectiveController,
+        automaticallyInheritForPlatforms:
+            widget.sheet == null ? _kMobilePlatforms : _kAllPlatforms,
         child: widget.contentBuilder(context, effectiveController),
       ),
     );
@@ -769,13 +765,17 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
           constraints.hasBoundedWidth ? constraints.maxWidth : screen.width,
           constraints.hasBoundedHeight ? constraints.maxHeight : screen.height,
         );
-        void updateSize(Size size) => _arbiter.updateLayout(
-              size,
-              Size(
-                max(size.width, space.width),
-                max(size.height, space.height),
-              ),
-            );
+        void updateSize(Size size) {
+          _arbiter.updateLayout(
+            size,
+            Size(
+              max(size.width, space.width),
+              max(size.height, space.height),
+            ),
+          );
+          _placeLeavingSheet();
+        }
+
         // Known before the page is built, when it has no choice.
         if (constraints.isTight) updateSize(constraints.biggest);
 
@@ -812,6 +812,7 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
                     }
 
                     Widget body = Transform(
+                      key: _transformKey,
                       alignment: Alignment.center,
                       transform: Matrix4.diagonal3Values(
                         details.scale,
@@ -886,12 +887,23 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
     // Without a drag, these are how a sheet gets larger or smaller. They make it
     // a stop for screen readers, which needs a name.
     final canStep = canDrag && widget.semanticLabel != null;
+    // The same widget again is not rebuilt, so moving the sheet costs nothing.
+    ({bool canGrow, bool canShrink})? current;
+    late Widget annotated;
     return ListenableBuilder(
       listenable: _arbiter,
-      builder: (_, __) => annotate(
-        canGrow: canStep && _arbiter.canStep(larger: true),
-        canShrink: canStep && _arbiter.canStep(larger: false),
-      ),
+      builder: (_, __) {
+        final next = (
+          canGrow: canStep && _arbiter.canStep(larger: true),
+          canShrink: canStep && _arbiter.canStep(larger: false),
+        );
+        if (next != current) {
+          current = next;
+          annotated =
+              annotate(canGrow: next.canGrow, canShrink: next.canShrink);
+        }
+        return annotated;
+      },
     );
   }
 }

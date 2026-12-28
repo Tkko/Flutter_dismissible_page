@@ -578,6 +578,50 @@ void main() {
     expect(blur(), isNull);
   });
 
+  // Weak blurs take a slow phone twice as long as strong ones.
+  for (final (barrierBlur, pixelRatio, least) in [
+    (8.0, 3.0, 2.0),
+    (8.0, 1.0, 3.0),
+    // Weak on purpose.
+    (1.0, 3.0, 0.0),
+  ]) {
+    testWidgets('a blur of $barrierBlur at $pixelRatio skips weak ones',
+        (tester) async {
+      tester.view.devicePixelRatio = pixelRatio;
+      tester.view.physicalSize = const Size(800, 600) * pixelRatio;
+      addTearDown(tester.view.reset);
+      final home = await _pumpHome(tester);
+      final sigmas = <double>{};
+      Future<void> watch() async {
+        for (var i = 0; i < 40; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          for (final blur in tester.widgetList<BackdropFilter>(
+            find.byType(BackdropFilter),
+          )) {
+            final sigma = RegExp(r'\d[\d.]*').firstMatch('${blur.filter}')!;
+            if (blur.enabled) sigmas.add(double.parse(sigma[0]!));
+          }
+        }
+      }
+
+      home.showDismissibleSheet<void>(
+        barrierBlur: barrierBlur,
+        builder: (_, __) => _short(),
+      );
+      await watch();
+      Navigator.of(home).pop();
+      await watch();
+      expect(sigmas, contains(barrierBlur));
+      expect(sigmas.length, greaterThan(3));
+      if (least > 0) {
+        expect(sigmas, contains(least));
+        expect(sigmas, everyElement(greaterThanOrEqualTo(least)));
+      } else {
+        expect(sigmas, contains(lessThan(0.5)));
+      }
+    });
+  }
+
   testWidgets('floats with a margin and leaves the screen completely',
       (tester) async {
     final home = await _pumpHome(tester);

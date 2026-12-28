@@ -127,14 +127,38 @@ class _SheetViewState extends State<_SheetView>
   // How far the back gesture has the sheet, from 0 to 1.
   late final AnimationController _back;
 
-  // Whether a navigator in the sheet has a page to go back to.
+  // Whether a navigator in the sheet has a page to go back to, when it last
+  // told. One that is removed does not tell, see [_hasPageToPop].
   bool _canContentPop = false;
+
+  bool get _hasPageToPop {
+    var found = false;
+    void visit(Element element) {
+      if (found) return;
+      if (element is StatefulElement && element.state is NavigatorState) {
+        final navigator = element.state as NavigatorState;
+        Route<dynamic>? top;
+        // Pops nothing, and is the only way to get the current route.
+        navigator.popUntil((route) {
+          top = route;
+          return true;
+        });
+        found = navigator.canPop() ||
+            top?.popDisposition == RoutePopDisposition.doNotPop;
+      }
+      if (!found) element.visitChildren(visit);
+    }
+
+    _contentKey.currentContext?.visitChildElements(visit);
+    return found;
+  }
 
   @override
   void initState() {
     super.initState();
     _back = AnimationController(vsync: this, duration: _transitionDuration);
-    WidgetsBinding.instance.addObserver(this);
+    // Only for the back gesture, which a persistent sheet ignores.
+    if (widget.onBackStart != null) WidgetsBinding.instance.addObserver(this);
     widget.options.controller?._attach(this);
   }
 
@@ -182,6 +206,11 @@ class _SheetViewState extends State<_SheetView>
     final arbiter = _arbiter;
     if (arbiter == null) return;
     widget.options.controller?._notify();
+    // A persistent sheet can stay mounted while it is off-screen. The route of a
+    // modal one does this itself.
+    if (widget.transition == null) {
+      _focusNode.descendantsAreFocusable = !arbiter.isDismissing;
+    }
     // Fully open at the largest detent, and not at all at the next one.
     final next = arbiter._sheet?.stops
             .firstWhere((stop) => stop.offset > 0, orElse: () => _noStop)
@@ -219,7 +248,7 @@ class _SheetViewState extends State<_SheetView>
   @override
   bool handleStartBackGesture(PredictiveBackEvent backEvent) {
     if (backEvent.isButtonEvent ||
-        _canContentPop ||
+        (_canContentPop && _hasPageToPop) ||
         (_arbiter?.isBusy ?? true) ||
         !(widget.onBackStart?.call() ?? false)) {
       return false;
@@ -515,6 +544,44 @@ class _SheetViewState extends State<_SheetView>
         : view;
   }
 
+  // Without a drag, the user can't open a sheet to see what a small detent
+  // hides. That part counts as unsafe, so that a list ends above it.
+  //
+  // It follows every frame of an animation on purpose, although that lays out
+  // what uses the padding again: a button in a [SafeArea] moves along with the
+  // edge, where a single change would make it jump.
+  Widget _padHidden(Offset toward, Widget child) {
+    if (widget.options.enableDrag || widget.options.detents == null) {
+      return child;
+    }
+    return Builder(
+      builder: (context) {
+        final arbiter =
+            context.getInheritedWidgetOfExactType<_DismissibleScope>()!.arbiter;
+        final media = MediaQuery.of(context);
+        return ListenableBuilder(
+          listenable: arbiter,
+          builder: (context, child) {
+            final hidden = arbiter.hiddenExtent;
+            return MediaQuery(
+              data: media.copyWith(
+                padding: media.padding +
+                    EdgeInsets.fromLTRB(
+                      toward.dx < 0 ? hidden : 0,
+                      toward.dy < 0 ? hidden : 0,
+                      toward.dx > 0 ? hidden : 0,
+                      toward.dy > 0 ? hidden : 0,
+                    ),
+              ),
+              child: child!,
+            );
+          },
+          child: child,
+        );
+      },
+    );
+  }
+
   Widget _content(
     DismissiblePageScrollController controller,
     Offset toward, {
@@ -555,10 +622,13 @@ class _SheetViewState extends State<_SheetView>
                   _canContentPop = notification.canHandlePop;
                   return false;
                 },
-                child: Builder(
-                  key: _contentKey,
-                  builder: (context) =>
-                      widget.options.builder(context, controller),
+                child: _padHidden(
+                  toward,
+                  Builder(
+                    key: _contentKey,
+                    builder: (context) =>
+                        widget.options.builder(context, controller),
+                  ),
                 ),
               ),
             ),
@@ -639,6 +709,11 @@ class _RenderSheetStretch extends RenderShiftedBox {
 
   double _gap = 0;
 
+  // The size without a stretch, and what it was measured with. It is kept during
+  // a stretch, or the child would be laid out twice in every frame.
+  Size? _baseSize;
+  BoxConstraints? _baseConstraints;
+
   double get _currentGap {
     final toward = _toward;
     if (toward == null) return 0;
@@ -676,8 +751,16 @@ class _RenderSheetStretch extends RenderShiftedBox {
     }
     // With detents the size is known, and the child is only laid out once.
     final isTight = constraints.isTight;
-    if (!isTight) child.layout(constraints, parentUsesSize: true);
-    size = isTight ? constraints.smallest : child.size;
+    if (isTight) {
+      _baseSize = constraints.smallest;
+    } else if (_gap == 0 ||
+        _baseSize == null ||
+        _baseConstraints != constraints) {
+      child.layout(constraints, parentUsesSize: true);
+      _baseSize = child.size;
+    }
+    _baseConstraints = constraints;
+    size = _baseSize!;
     final parentData = child.parentData! as BoxParentData;
     parentData.offset = Offset.zero;
     final toward = _toward;

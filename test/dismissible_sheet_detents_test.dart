@@ -466,12 +466,6 @@ void main() {
     });
 
     testWidgets('on its list', (tester) => check(tester, _list));
-
-    testWidgets('on a list with its own controller', (tester) async {
-      final own = ScrollController();
-      addTearDown(own.dispose);
-      await check(tester, (_) => _list(own));
-    });
   });
 
   group('persistent', () {
@@ -672,6 +666,13 @@ void main() {
         await tester.flingFrom(inside, toward * -60, 1500);
         await tester.pumpAndSettle();
         expectVisible(isVertical ? 300 : 400);
+        if (isVertical) {
+          // A pull up scrolls the list of a top sheet until it is at its end.
+          final list =
+              tester.state<ScrollableState>(find.byType(Scrollable)).position;
+          list.jumpTo(list.maxScrollExtent);
+          await tester.pump();
+        }
         await tester.flingFrom(inside, toward * 60, 1500);
         await tester.pumpAndSettle();
         expectVisible(200);

@@ -154,7 +154,8 @@ final class DismissiblePageGesture {
   /// Where on the page a drag may start.
   ///
   /// It limits the page's own drag and the pull of a scrollable resting at
-  /// its edge. A scrollable keeps scrolling normally outside of it.
+  /// its edge, and the mouse wheel that opens a sheet. A scrollable keeps
+  /// scrolling normally outside of it.
   final DismissiblePageDragRegion dragRegion;
 
   @override
