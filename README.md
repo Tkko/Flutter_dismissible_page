@@ -2,7 +2,9 @@
 
 # Dismissible Page
 
-**Dismiss any Flutter page in any direction. Forget the back button and plain transitions.**
+**Pages and sheets that follow the finger, for Flutter.**
+
+Drag a page away in any direction, pull a sheet up until it becomes a page, and change your mind halfway.
 
 [![Pub](https://img.shields.io/pub/v/dismissible_page.svg)](https://pub.dev/packages/dismissible_page)
 [![CI](https://github.com/Tkko/Flutter_dismissible_page/actions/workflows/ci.yml/badge.svg)](https://github.com/Tkko/Flutter_dismissible_page/actions/workflows/ci.yml)
@@ -10,7 +12,7 @@
 [![Style](https://img.shields.io/badge/style-effective_dart-40c4ff.svg)](https://github.com/tenhobi/effective_dart)
 [![License: MIT](https://img.shields.io/badge/license-MIT-purple.svg)](LICENSE)
 
-[Live demo](https://tkko.github.io/Flutter_dismissible_page) · [Install](#install) · [Usage](#usage) · [Properties](#properties) · [Migration](#migration) · [pub.dev](https://pub.dev/packages/dismissible_page) · [Changelog](CHANGELOG.md)
+[Live demo](https://tkko.github.io/Flutter_dismissible_page) · [Install](#install) · [Pages](#pages) · [Sheets](#sheets) · [Guides](#guides) · [Migration](#migration) · [pub.dev](https://pub.dev/packages/dismissible_page) · [Changelog](CHANGELOG.md)
 
 <b>🚀 Have a project in mind? <a href="https://www.linkedin.com/in/thornike/">Let's work together on LinkedIn</a>.</b>
 
@@ -23,21 +25,52 @@
 
 <br>
 
-| [Live demo](https://tkko.github.io/Flutter_dismissible_page) | Multi direction | Vertical |
+## Showcase
+
+Every recording is a screen of the [live demo](https://tkko.github.io/Flutter_dismissible_page). Tap a name for its code.
+
+| [Maps](example/lib/demo/showcase/maps.dart) | [Music player](example/lib/demo/showcase/music_player.dart) | [Short video](example/lib/demo/showcase/short_video.dart) | [Stories](example/lib/demo/showcase/stories.dart) |
+| :---: | :---: | :---: | :---: |
+| <img width="160" src="https://raw.githubusercontent.com/Tkko/Flutter_dismissible_page/main/example/media/maps.webp" alt="A sheet with three snap points over a map that stays usable"/> | <img width="160" src="https://raw.githubusercontent.com/Tkko/Flutter_dismissible_page/main/example/media/music.webp" alt="A mini player that grows into the full player under the finger"/> | <img width="160" src="https://raw.githubusercontent.com/Tkko/Flutter_dismissible_page/main/example/media/video.webp" alt="A video that shrinks to make room for its comments"/> | <img width="160" src="https://raw.githubusercontent.com/Tkko/Flutter_dismissible_page/main/example/media/stories.webp" alt="Stories that turn like a cube and fly back into their avatar"/> |
+
+| [Photos](example/lib/demo/showcase/photos.dart) | [Today](example/lib/demo/scenarios/today.dart) | [Share sheet](example/lib/demo/showcase/share_sheet.dart) |
 | :---: | :---: | :---: |
-| <a href="https://tkko.github.io/Flutter_dismissible_page"><img width="180" height="400" src="https://user-images.githubusercontent.com/26390946/156333539-29aefaf2-5f42-4414-8d8c-1ecbae40c377.png" alt="Live demo"/></a> | <img width="180" height="400" src="https://user-images.githubusercontent.com/26390946/161377483-78e5dbaf-678f-4381-a393-52af8180bbcb.gif" alt="Multi direction"/> | <img width="180" height="400" src="https://user-images.githubusercontent.com/26390946/156391449-a9235d05-bc87-4f51-8a5d-50c44fd0c582.gif" alt="Vertical"/> |
+| <img width="160" src="https://raw.githubusercontent.com/Tkko/Flutter_dismissible_page/main/example/media/photos.webp" alt="A photo that is swiped, zoomed and dragged back into the grid"/> | <img width="160" src="https://raw.githubusercontent.com/Tkko/Flutter_dismissible_page/main/example/media/today.webp" alt="A card that expands into a page and shrinks back"/> | <img width="160" src="https://raw.githubusercontent.com/Tkko/Flutter_dismissible_page/main/example/media/share.webp" alt="A sheet on top of a sheet, with the page behind stepping back"/> |
 
 ## Features
 
-- Dismiss in any direction
-- Works with nested scrollables (`ListView`, `CustomScrollView`, `PageView`)
-- Modal and persistent sheets at any side, with snap points, that move by pulling their list
-- Animated border radius, background and scale
-- Tunable thresholds, flings, rebound, exit motion and haptics
+**The parts that are hard to get right**
+
+- **One finger, two jobs.** A pull scrolls the list, and from its edge it moves the page or the sheet instead. This works with `ListView`, `CustomScrollView` and `PageView`, and with the scroll physics of iOS and Android.
+- **A sheet that becomes a page.** It covers the status bar, loses its corners and turns back into a sheet, as one route that keeps its state.
+- **Everything can follow the sheet.** Its position is a `Listenable`, so a map button, a video or an artwork moves with it, on every frame.
+- **It keeps your speed.** Springs start with the speed you let go with, and a page can be caught again while it is still moving back.
+- **It knows what you meant.** A quick flick closes, a drag back cancels, and scrolling fast to the top of a list doesn't close the page by accident.
+
+**Also included**
+
+- Pages that leave in any direction, or only in the ones you allow
+- Modal and persistent sheets, at any side of the screen, with snap points
+- Sheets on top of sheets, floating sheets, and a blurred or smaller page behind them
+- Heroes that fly back from wherever the finger let go
+- Keyboard, `PopScope` and Android's back gesture are handled in sheets
+- Pages for `Navigator` 2.0 and `go_router`
 - Confirm or cancel a dismissal, or dismiss from code
-- Accessible: screen readers can dismiss the page
+- Screen reader actions, right-to-left layouts, and no animations in sheets when the device asks for that
+- No dependencies except Flutter
 
 **Platforms:** Android, iOS, web, macOS, Windows and Linux. Threshold haptics are a no-op on web and desktop.
+
+### Which one do I need?
+
+| You want | Use |
+| :--- | :--- |
+| A page that is dragged away | [`DismissiblePage`](#pages) with `context.pushTransparentRoute` |
+| A sheet for a choice, a form or comments | [`context.showDismissibleSheet`](#sheets) |
+| A sheet with several sizes | [`detents`](#snap-points) |
+| A sheet that opens into a page | [`DismissibleSheetDetent.fullPage()`](#from-a-sheet-to-a-page) |
+| A sheet over a map, or a mini player | [`DismissibleSheet`](#persistent-sheets) |
+| Any of them with `go_router` | [`DismissibleSheetPage` and `TransparentPage`](#router-packages) |
 
 ## Install
 
@@ -49,7 +82,9 @@ flutter pub add dismissible_page
 import 'package:dismissible_page/dismissible_page.dart';
 ```
 
-## Usage
+## Pages
+
+Push the page with a transparent route, and wrap it in a `DismissiblePage`:
 
 ```dart
 const imageUrl =
@@ -118,7 +153,45 @@ For reliable edge dismissal with `BouncingScrollPhysics`, use the coordinated co
 
 A `NestedScrollView` can't be pulled down to dismiss the page: its inner list reports the pull, and the page only follows scrollables that are not nested in another one. Use a `CustomScrollView` with slivers instead, or offer another way out, such as a close button that calls `DismissiblePage.dismiss(context)`.
 
-### Sheets
+### Transparent routes
+
+`TransparentRoute` and `pushTransparentRoute` default to a transparent background and 250 ms forward and reverse transitions.
+
+```dart
+Navigator.of(context).push(
+  TransparentRoute<void>(
+    builder: (_) => SecondPage(),
+  ),
+);
+```
+
+They also take `barrierDismissible` (default `true`), `opaque` (default `false`) and a `transitionBuilder` (a fade by default). `onDismissed` stays explicit: `DismissiblePage` doesn't pop a route itself.
+
+### Properties
+
+| Property | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `onDismissed` | `VoidCallback` | required | Called when the page has been dismissed |
+| `child` | `Widget` | required | Content, or use `DismissiblePage.builder` |
+| `controller` | `DismissiblePageScrollController?` | `null` | Coordinates scrollables |
+| `direction` | `DismissiblePageDismissDirection` | `all` | Directions the page can be dismissed in |
+| `enabled` | `bool` | `true` | If false, dismiss gestures are disabled |
+| `isFullScreen` | `bool` | `true` | If true, ignores device padding (`MediaQuery.padding`) |
+| `background` | `DismissiblePageBackground` | `transition(from: black, to: transparent)` | Scrim behind the dismissing page |
+| `borderRadius` | `DismissiblePageRadius` | `transition()` | Corner radius applied during the drag |
+| `gesture` | `DismissiblePageGesture` | `DismissiblePageGesture()` | Thresholds, flings, axis lock and drag region |
+| `transform` | `DismissiblePageTransform` | `DismissiblePageTransform()` | Sensitivity, minimum scale and extent of visual effects |
+| `motion` | `DismissiblePageMotion` | `DismissiblePageMotion()` | Rebound, exit, dismiss continuation and haptics |
+| `onWillDismiss` | `FutureOr<bool> Function()?` | `null` | Asked before dismissing. `false` keeps the page |
+| `onDismissStart` | `VoidCallback?` | `null` | Called right before `onDismissed` |
+| `onDragStart` / `onDragEnd` / `onDragCancel` | `VoidCallback?` | `null` | Drag lifecycle callbacks |
+| `onDragUpdate` | `ValueChanged<DismissiblePageDragUpdateDetails>?` | `null` | Progress, offset, radius, scale and opacity |
+| `onDragEvent` | `ValueChanged<DismissiblePageEvent>?` | `null` | One callback for the whole drag lifecycle |
+| `dragStartBehavior` | `DragStartBehavior` | `down` | How drag start is handled |
+| `hitTestBehavior` | `HitTestBehavior` | `opaque` | How to behave during hit tests |
+| `semanticLabel` | `String?` | `null` | Label announced by assistive technologies |
+
+## Sheets
 
 `showDismissibleSheet` opens a modal bottom sheet that closes with a drag, also when the pull starts in a list at its top. Give the `controller` to that list:
 
@@ -161,7 +234,7 @@ final picked = await context.showDismissibleSheet<int>(
 | `enableHeroes` | `false` | Lets a `Hero` fly between the page and the sheet. The sheet is then a `PageRoute`, so a `RouteObserver<PageRoute>`, as in analytics packages, counts it as a page |
 | `gesture`, `motion` | | As for `DismissiblePage`. Thresholds are fractions of the sheet's size. Use `DismissiblePageGesture.sheet(...)` to change some values and keep a sheet's defaults for the others |
 
-#### Style
+### Style
 
 A `DismissibleSheetStyle` holds the size and the look. Make one for all sheets of your app:
 
@@ -189,7 +262,7 @@ Use `copyWith` for a sheet that differs in a few values.
 | `scaleBackground` | `false` | Makes the page behind smaller, like on iOS. Flutter leaves it out over a route with its own result type, such as `MaterialPageRoute<String>` |
 | `enableStretch` | `true` | Whether it follows a pull a little past its largest size. A sheet with a full page doesn't. Set the `edgeColor` too, or the page behind can show below it |
 
-#### Growing with its content
+### Growing with its content
 
 A sheet without `detents` follows the size of its content. Put an `AnimatedSize` in it to animate that, for example when items are added:
 
@@ -214,7 +287,7 @@ context.showDismissibleSheet<void>(
 
 It grows up to `maxExtentFactor`, and the list scrolls from there. Keep the `Material` outside, so that it covers the whole sheet during the animation.
 
-#### Snap points
+### Snap points
 
 ```dart
 final sheet = DismissibleSheetController();
@@ -262,7 +335,7 @@ builder: (context, controller) => Material(
 ),
 ```
 
-#### From a sheet to a page
+### From a sheet to a page
 
 `DismissibleSheetDetent.fullPage()` covers the whole screen, also the status bar. The sheet opens small and becomes a page when it is pulled up:
 
@@ -287,7 +360,7 @@ context.showDismissibleSheet<void>(
 - A `margin` stays around the page.
 - Detents have fixed sizes, so such a sheet can't start at the size of its content.
 
-#### Persistent sheets
+### Persistent sheets
 
 `DismissibleSheet` is a widget that stays on the page, such as over a map. What is behind it stays usable:
 
@@ -308,7 +381,7 @@ Stack(
 
 It can't be dragged away, unless you set `onDismissed` and remove it there. It has no barrier, and the back button ignores it. Set `collapseOnBack: true` to make the back button first take it to its smallest detent.
 
-#### Router packages
+### Router packages
 
 `DismissibleSheetPage` and `TransparentPage` are for a `Navigator` with pages:
 
@@ -321,44 +394,6 @@ GoRoute(
   ),
 )
 ```
-
-### Transparent routes
-
-`TransparentRoute` and `pushTransparentRoute` default to a transparent background and 250 ms forward and reverse transitions.
-
-```dart
-Navigator.of(context).push(
-  TransparentRoute<void>(
-    builder: (_) => SecondPage(),
-  ),
-);
-```
-
-They also take `barrierDismissible` (default `true`), `opaque` (default `false`) and a `transitionBuilder` (a fade by default). `onDismissed` stays explicit: `DismissiblePage` doesn't pop a route itself.
-
-## Properties
-
-| Property | Type | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `onDismissed` | `VoidCallback` | required | Called when the page has been dismissed |
-| `child` | `Widget` | required | Content, or use `DismissiblePage.builder` |
-| `controller` | `DismissiblePageScrollController?` | `null` | Coordinates scrollables |
-| `direction` | `DismissiblePageDismissDirection` | `all` | Directions the page can be dismissed in |
-| `enabled` | `bool` | `true` | If false, dismiss gestures are disabled |
-| `isFullScreen` | `bool` | `true` | If true, ignores device padding (`MediaQuery.padding`) |
-| `background` | `DismissiblePageBackground` | `transition(from: black, to: transparent)` | Scrim behind the dismissing page |
-| `borderRadius` | `DismissiblePageRadius` | `transition()` | Corner radius applied during the drag |
-| `gesture` | `DismissiblePageGesture` | `DismissiblePageGesture()` | Thresholds, flings, axis lock and drag region |
-| `transform` | `DismissiblePageTransform` | `DismissiblePageTransform()` | Sensitivity, minimum scale and extent of visual effects |
-| `motion` | `DismissiblePageMotion` | `DismissiblePageMotion()` | Rebound, exit, dismiss continuation and haptics |
-| `onWillDismiss` | `FutureOr<bool> Function()?` | `null` | Asked before dismissing. `false` keeps the page |
-| `onDismissStart` | `VoidCallback?` | `null` | Called right before `onDismissed` |
-| `onDragStart` / `onDragEnd` / `onDragCancel` | `VoidCallback?` | `null` | Drag lifecycle callbacks |
-| `onDragUpdate` | `ValueChanged<DismissiblePageDragUpdateDetails>?` | `null` | Progress, offset, radius, scale and opacity |
-| `onDragEvent` | `ValueChanged<DismissiblePageEvent>?` | `null` | One callback for the whole drag lifecycle |
-| `dragStartBehavior` | `DragStartBehavior` | `down` | How drag start is handled |
-| `hitTestBehavior` | `HitTestBehavior` | `opaque` | How to behave during hit tests |
-| `semanticLabel` | `String?` | `null` | Label announced by assistive technologies |
 
 ## Guides
 
@@ -561,6 +596,8 @@ DismissiblePage(
 ```
 
 See the full implementation in [dismissible_interactive_viewer.dart](example/lib/demo/scenarios/dismissible_interactive_viewer.dart).
+
+For a gallery that is also swiped sideways, see the [photo viewer](example/lib/demo/showcase/photos.dart) of the demo. It sets `enabled: false` during a pinch and while the photo is zoomed, and makes the `InteractiveViewer` slower to claim the drag of one finger until then.
 
 </details>
 
