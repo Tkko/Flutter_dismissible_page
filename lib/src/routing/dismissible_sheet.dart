@@ -27,7 +27,7 @@ class DismissibleSheetPage<T> extends Page<T> {
     this.dismissKeyboardOnDrag = false,
     this.enableHeroes = false,
     this.gesture = const DismissiblePageGesture.sheet(),
-    this.motion = const DismissiblePageMotion(),
+    this.motion = const DismissiblePageMotion.sheet(),
     this.barrierDismissible = true,
     this.semanticLabel,
     this.transitionDuration = _transitionDuration,
@@ -93,8 +93,12 @@ class DismissibleSheetPage<T> extends Page<T> {
   /// sheet instead of those of a page.
   final DismissiblePageGesture gesture;
 
-  /// How a released sheet moves. [DismissiblePageMotion.continueOnDismiss] is
-  /// always on.
+  /// How a released sheet moves. To change only some values, use
+  /// [DismissiblePageMotion.sheet], which has the defaults of a sheet.
+  /// [DismissiblePageMotion.continueOnDismiss] is always on.
+  ///
+  /// A spring can take the sheet past its smaller [detents], but not past its
+  /// largest size, unless it floats with a [DismissibleSheetStyle.margin].
   final DismissiblePageMotion motion;
 
   /// Whether a tap outside the sheet closes it, once it has opened.

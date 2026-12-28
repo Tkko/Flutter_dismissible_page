@@ -84,6 +84,7 @@ GoRoute(
 | `barrierBlur` (default 0) | How strongly to blur what is behind the sheet. A number rather than an `ImageFilter`, so the blur can follow the drag. `BackdropFilter` is in the widgets layer, so it adds no dependency. Off by default, because a full-screen blur is costly on weak devices. It weakens as the sheet is dragged away. Below the weakest blur that is fast, that one fades out instead |
 | `margin` (default zero) | Space around the sheet, for a floating look. See below |
 | `DismissiblePageGesture.sheet` | The defaults of a sheet, so that changing one value doesn't bring back those of a page |
+| `DismissiblePageMotion.sheet` | The same for its motion: a softer spring than that of a page. It overshoots a snap point slightly, but not the largest size: the sheet would have to grow, with a layout for every frame |
 | `borderRadius` | Clips the content and its shadow. `BorderRadius.zero` doesn't clip, so the content can cast a shadow |
 
 The size and the look (`maxExtentFactor`, `maxWidth`, `borderRadius`, `margin`, `enableStretch`, `barrierColor`, `barrierBlur`, `barrierLabel`, `scaleBackground` and `edgeColor`) are values of `DismissibleSheetStyle`, so that an app sets them once for sheets with and without a router package.

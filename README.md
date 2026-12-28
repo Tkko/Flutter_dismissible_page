@@ -233,7 +233,7 @@ final picked = await context.showDismissibleSheet<int>(
 | `enableDrag` | `true` | Whether it can be dragged. The barrier and code still close it. With `detents`, what a small one hides is then added to `MediaQuery.padding`, so a list without a `padding` of its own can still show its end |
 | `dismissKeyboardOnDrag` | `false` | Closes the keyboard when a drag starts. A bottom sheet stays with the finger meanwhile. Set the `edgeColor`, which then shows where the keyboard was |
 | `enableHeroes` | `false` | Lets a `Hero` fly between the page and the sheet. The sheet is then a `PageRoute`, so a `RouteObserver<PageRoute>`, as in analytics packages, counts it as a page |
-| `gesture`, `motion` | | As for `DismissiblePage`. Thresholds are fractions of the sheet's size. Use `DismissiblePageGesture.sheet(...)` to change some values and keep a sheet's defaults for the others |
+| `gesture`, `motion` | | As for `DismissiblePage`. Thresholds are fractions of the sheet's size. Use `DismissiblePageGesture.sheet(...)` and `DismissiblePageMotion.sheet(...)` to change some values and keep a sheet's defaults for the others |
 
 ### Style
 
@@ -496,6 +496,7 @@ DismissiblePage(
 
 - `DismissiblePageRebound.bouncy()` overshoots the origin slightly, and `DismissiblePageRebound.curve(curve:, duration:)` is the time-based easing. `DismissiblePageRebound` and `DismissiblePageExit` are sealed, so a `switch` over them is exhaustive.
 - `exit` applies to a swipe that slides away (`continueOnDismiss`) and to `DismissiblePage.dismiss`. `.momentum()` keeps the release speed, `.curve(curve, duration)` always leaves the same way.
+- Sheets have a softer spring, `DismissiblePageMotion.sheet()`: it keeps the speed of a flick and swings a little past a snap point before it settles. At its largest size, or as a full page, a sheet stops exactly.
 - `continueOnDismiss` leaves the page off-screen, so `onDismissed` is expected to remove it.
 
 **Haptics.** `thresholdHaptics: true` plays a light impact (`HapticFeedback.lightImpact`) each time a drag crosses the dismiss threshold, in either direction.

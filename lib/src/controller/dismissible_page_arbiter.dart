@@ -1089,7 +1089,12 @@ class _DismissibleArbiter extends ChangeNotifier {
     _animationTargetOffset = target;
     _animationController.value = 0;
 
-    final rebound = motion.rebound;
+    var rebound = motion.rebound;
+    if (rebound is DismissiblePageSpringRebound &&
+        target == Offset.zero &&
+        !(_sheet?.canOvershoot ?? true)) {
+      rebound = rebound._withoutOvershoot;
+    }
     // Like the transition of a modal sheet, which must not end before this.
     final isReduced =
         _sheet != null && SemanticsBinding.instance.disableAnimations;

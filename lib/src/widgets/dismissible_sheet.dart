@@ -23,7 +23,7 @@ class DismissibleSheet extends StatelessWidget {
     this.collapseOnBack = false,
     this.dismissKeyboardOnDrag = false,
     this.gesture = const DismissiblePageGesture.sheet(),
-    this.motion = const DismissiblePageMotion(),
+    this.motion = const DismissiblePageMotion.sheet(),
     this.semanticLabel,
     super.key,
   });

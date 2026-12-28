@@ -9,7 +9,7 @@ This release adds sheets: modal ones, persistent ones, and sheets that become a 
 - Added `DismissibleSheet.keyboardInsetOf`, how much the keyboard lifts the sheet around a widget, for content that needs less room while the user types.
 - Added `DismissibleSheetVisibleArea`, which keeps a footer or a centered child visible at every snap point.
 - Added `DismissibleSheetDetent.fullPage`, at which a sheet becomes a page that covers the status bar.
-- Added `DismissiblePageGesture.sheet`, which has the defaults of a sheet.
+- Added `DismissiblePageGesture.sheet` and `DismissiblePageMotion.sheet`, which have the defaults of a sheet. Its spring is softer than that of a page: it keeps the speed of a flick, and swings a little past a snap point before it settles.
 - Added `DismissibleSheet`, a persistent sheet that is a part of the page. With `collapseOnBack`, the back button makes it small before it leaves the page.
 - Added `DismissibleSheetPage` and `TransparentPage` for a `Navigator` with pages, such as with `go_router`.
 - Fixed a button in the page merging into the page's own semantics node, which made it as large as the page for screen readers ([#83](https://github.com/Tkko/Flutter_dismissible_page/issues/83)). The page no longer takes a name from its content either, so set `semanticLabel` to give it one.

@@ -531,6 +531,9 @@ class _SheetViewState extends State<_SheetView>
       canDismiss: options.canDismiss,
       // A page has no room above it to be pulled into.
       canStretch: options.style.enableStretch && !hasFullPage,
+      // A floating sheet has a gap at the edge anyway, so it only moves. Others
+      // would have to grow, with a layout for every frame.
+      canOvershoot: options.style.enableStretch && !hasFullPage && edge > 0,
       inset: (cross - limitedCross) / 2,
       stops: extents.isEmpty
           ? const [_noStop]

@@ -106,6 +106,7 @@ class _SheetStops {
     required this.stops,
     required this.canDismiss,
     required this.canStretch,
+    required this.canOvershoot,
     this.inset = 0,
   });
 
@@ -128,6 +129,9 @@ class _SheetStops {
 
   /// Whether the sheet can be pulled a little past fully open.
   final bool canStretch;
+
+  /// Whether a spring may take it past fully open.
+  final bool canOvershoot;
 
   /// How much narrower than its layout the sheet is on its left and right, until
   /// it gets from [nextOffset] to a full page.
@@ -208,6 +212,7 @@ class _SheetStops {
       extent == other.extent &&
       canDismiss == other.canDismiss &&
       canStretch == other.canStretch &&
+      canOvershoot == other.canOvershoot &&
       inset == other.inset &&
       listEquals(stops, other.stops);
 
@@ -218,6 +223,7 @@ class _SheetStops {
         extent,
         canDismiss,
         canStretch,
+        canOvershoot,
         inset,
         Object.hashAll(stops),
       );

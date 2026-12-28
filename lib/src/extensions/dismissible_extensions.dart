@@ -48,7 +48,7 @@ extension DismissibleContextExt on BuildContext {
     bool dismissKeyboardOnDrag = false,
     bool enableHeroes = false,
     DismissiblePageGesture gesture = const DismissiblePageGesture.sheet(),
-    DismissiblePageMotion motion = const DismissiblePageMotion(),
+    DismissiblePageMotion motion = const DismissiblePageMotion.sheet(),
     bool barrierDismissible = true,
     String? semanticLabel,
     Duration transitionDuration = _transitionDuration,

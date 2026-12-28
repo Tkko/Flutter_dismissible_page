@@ -64,6 +64,10 @@ final class DismissiblePageSpringRebound extends DismissiblePageRebound {
   /// A spring that overshoots the origin slightly before settling.
   const DismissiblePageSpringRebound.bouncy() : this(dampingRatio: 0.65);
 
+  DismissiblePageSpringRebound get _withoutOvershoot => dampingRatio >= 1
+      ? this
+      : DismissiblePageSpringRebound(stiffness: stiffness);
+
   /// Spring stiffness, for a mass of 1.
   final double stiffness;
 
@@ -169,6 +173,20 @@ final class DismissiblePageMotion {
     this.continueOnDismiss = false,
     this.thresholdHaptics = false,
   });
+
+  /// The defaults of a sheet. It moves further than a page that springs back,
+  /// so its spring is softer: it keeps the speed of a flick, and swings a little
+  /// past a snap point before it settles. It stops exactly at its largest size.
+  ///
+  /// Use this to change some values of a sheet and keep the others.
+  const DismissiblePageMotion.sheet({
+    this.rebound = const DismissiblePageRebound.spring(
+      stiffness: 250,
+      dampingRatio: 0.85,
+    ),
+    this.exit = const DismissiblePageExit.momentum(),
+    this.thresholdHaptics = false,
+  }) : continueOnDismiss = true;
 
   /// How the page returns to its origin when a drag ends without dismissing.
   final DismissiblePageRebound rebound;
