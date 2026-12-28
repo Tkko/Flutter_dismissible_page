@@ -663,6 +663,48 @@ void main() {
       expect(dismissed, isTrue);
       semantics.dispose();
     });
+
+    for (final pageLabel in [null, 'Photo viewer']) {
+      testWidgets(
+          'a button keeps its own node, '
+          '${pageLabel == null ? 'without' : 'with'} a page label',
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        var taps = 0;
+        var dismissed = false;
+        await tester.pumpWidget(
+          _app(
+            DismissiblePage(
+              semanticLabel: pageLabel,
+              onDismissed: () => dismissed = true,
+              child: Align(
+                alignment: Alignment.topRight,
+                child: Semantics(
+                  button: true,
+                  label: 'Close',
+                  child: GestureDetector(
+                    onTap: () => taps++,
+                    child: const SizedBox.square(dimension: 48),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final button = tester.getSemantics(
+          find.bySemanticsLabel(RegExp('Close')),
+        );
+        expect(button.label, 'Close');
+        expect(button.rect.size, const Size(48, 48));
+        tester.semantics.tap(find.semantics.byLabel('Close'));
+        expect(taps, 1);
+        expect(dismissed, isFalse);
+        if (pageLabel != null) {
+          expect(find.semantics.byLabel(pageLabel), findsOne);
+        }
+        semantics.dispose();
+      });
+    }
   });
 
   group('TransparentRoute', () {

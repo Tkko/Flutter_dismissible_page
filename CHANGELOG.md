@@ -1,6 +1,7 @@
 ## Unreleased
 
 - Added `context.showDismissibleBottomSheet` and `DismissibleBottomSheetRoute`: a modal bottom sheet that is dragged down to close, also from a list in it. It sizes to its content, stays above the keyboard, and a swipe or a tap outside respects a `PopScope`.
+- Fixed a button in the page merging into the page's own semantics node, which made it as large as the page for screen readers ([#83](https://github.com/Tkko/Flutter_dismissible_page/issues/83)). The page no longer takes a name from its content either, so set `semanticLabel` to give it one.
 
 ## 3.0.1
 

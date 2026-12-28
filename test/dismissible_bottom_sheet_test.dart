@@ -237,6 +237,37 @@ void main() {
     expect(attempts, [false, false]);
   });
 
+  testWidgets('a lone button does not take over the sheet for screen readers',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    final home = await _pumpHome(tester);
+    home.showDismissibleBottomSheet<void>(
+      semanticLabel: 'Comments',
+      builder: (_, __) => SizedBox(
+        height: 200,
+        child: Align(
+          alignment: Alignment.topRight,
+          child: Semantics(
+            button: true,
+            label: 'Close',
+            child: GestureDetector(
+              onTap: () {},
+              child: const SizedBox.square(dimension: 48),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.semantics.byLabel('Comments'), findsOne);
+    final button = tester.getSemantics(
+      find.bySemanticsLabel(RegExp('Close')),
+    );
+    expect(button.label, 'Close');
+    expect(button.rect.size, const Size(48, 48));
+    semantics.dispose();
+  });
+
   testWidgets('uses the themes of the context that opens it', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(

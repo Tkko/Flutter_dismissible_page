@@ -429,7 +429,7 @@ If the page contains something draggable that competes with the dismiss gesture,
 <details>
 <summary><b>Accessibility</b></summary>
 
-Screen readers can dismiss the page with their dismiss gesture unless `direction` is `none`. Set `semanticLabel` to announce the page.
+Screen readers can dismiss the page with their dismiss gesture unless `direction` is `none`. Always set `semanticLabel`: without it, a screen reader can stop on the page without announcing a name.
 
 </details>
 
