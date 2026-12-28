@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 /// Opens a bottom sheet with a long list and a text field. Pull the list down
 /// from its top, drag the header or tap outside to close it.
 Future<void> showCommentsSheet(BuildContext context) =>
-    context.showDismissibleBottomSheet<void>(
+    context.showDismissibleSheet<void>(
       semanticLabel: 'Comments',
       barrierLabel: 'Close comments',
       builder: (context, controller) => CommentsSheet(controller: controller),

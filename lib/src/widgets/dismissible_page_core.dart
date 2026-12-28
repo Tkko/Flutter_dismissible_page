@@ -35,6 +35,10 @@ class _DismissiblePageCore extends StatefulWidget {
     this.onDragEvent,
     this.onWillDismiss,
     this.onDismissStart,
+    this.sheet,
+    this.initialDetent,
+    this.onExited,
+    super.key,
   });
 
   final Widget Function(
@@ -62,6 +66,13 @@ class _DismissiblePageCore extends StatefulWidget {
   final DismissiblePageMotion motion;
   final HitTestBehavior hitTestBehavior;
   final EdgeInsetsGeometry contentPadding;
+
+  /// Where a sheet rests, or null for a page.
+  final _SheetStops? sheet;
+  final DismissibleSheetDetent? initialDetent;
+
+  /// Called when the page has left the screen.
+  final VoidCallback? onExited;
 
   @override
   State<_DismissiblePageCore> createState() => _DismissiblePageCoreState();
@@ -130,6 +141,8 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
     super.initState();
     _initArbiter();
     _arbiter
+      ..updateSheet(widget.sheet, initial: widget.initialDetent)
+      ..onExited = widget.onExited
       ..dragRegionTest = _beganInDragRegion
       ..pointerLocator = _pointerAt
       ..isPointerDown = _pointers.containsKey
@@ -189,6 +202,9 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
       transform: widget.transform,
       motion: widget.motion,
     );
+    _arbiter
+      ..updateSheet(widget.sheet)
+      ..onExited = widget.onExited;
     if (oldWidget.enabled && !widget.enabled) {
       // Callbacks must not run mid-build, so settle the page after this frame.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -357,7 +373,9 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
   // Whether the page could follow a drag along its axis. One that is displaced,
   // for example by a rebound, can be grabbed and moved back as well.
   bool _canFollow(Offset movement) =>
-      _arbiter.isOffsetNonZero || _arbiter.isDeltaAllowed(movement);
+      _arbiter.isOffsetNonZero ||
+      _arbiter.isDeltaAllowed(movement) ||
+      _arbiter.canStretch(movement);
 
   // The pan of the page itself. A pointer that goes down outside the drag
   // region is not allowed, so it never enters the gesture arena and every
@@ -780,26 +798,44 @@ class _DismissiblePageCoreState extends State<_DismissiblePageCore>
 
                     return body;
                   },
-                  child: contentWithController,
+                  // A sheet can rest partly off-screen, so its node has to move
+                  // with it. Otherwise it would cover what is beside it.
+                  child: widget.sheet == null
+                      ? contentWithController
+                      : _annotate(contentWithController),
                 ),
               ),
             ),
           ),
         );
 
-        // Assistive technologies get the swipe-to-dismiss action, and the
-        // page a label when it is given one. The content keeps its own nodes, or
-        // a lone button would merge into the page and become as large as it.
-        return Semantics(
-          container: true,
-          explicitChildNodes: true,
-          label: widget.semanticLabel,
-          onDismiss: widget.direction == DismissiblePageDismissDirection.none
-              ? null
-              : _arbiter.dismiss,
-          child: _PageSize(onLayout: updateSize, child: page),
-        );
+        final sized = _PageSize(onLayout: updateSize, child: page);
+        return widget.sheet == null ? _annotate(sized) : sized;
       },
+    );
+  }
+
+  // Assistive technologies get the swipe-to-dismiss action, and the page a
+  // label when it is given one. The content keeps its own nodes, or a lone
+  // button would merge into the page and become as large as it.
+  Widget _annotate(Widget child) {
+    // Without a drag, these are how a sheet gets larger or smaller. They make it
+    // a stop for screen readers, which needs a name.
+    final canStep =
+        (widget.sheet?.stops.length ?? 0) > 1 && widget.semanticLabel != null;
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: widget.semanticLabel,
+      onDismiss: widget.direction == DismissiblePageDismissDirection.none ||
+              !(widget.sheet?.canDismiss ?? true)
+          ? null
+          : _arbiter.dismiss,
+      onIncrease:
+          canStep ? () => _arbiter.animateToStop(_arbiter.stop - 1) : null,
+      onDecrease:
+          canStep ? () => _arbiter.animateToStop(_arbiter.stop + 1) : null,
+      child: child,
     );
   }
 }

@@ -15,6 +15,8 @@ part 'controller/dismissible_page_arbiter.dart';
 
 part 'controller/dismissible_page_scroll_controller.dart';
 
+part 'controller/dismissible_sheet_controller.dart';
+
 part 'extensions/dismissible_extensions.dart';
 
 part 'models/dismissible_page_background.dart';
@@ -37,11 +39,19 @@ part 'models/dismissible_page_side.dart';
 
 part 'models/dismissible_page_transform.dart';
 
-part 'routing/dismissible_bottom_sheet.dart';
+part 'models/dismissible_sheet_detent.dart';
+
+part 'routing/dismissible_pages.dart';
 
 part 'routing/dismissible_routes.dart';
 
+part 'routing/dismissible_sheet.dart';
+
 part 'widgets/dismissible_page_core.dart';
+
+part 'widgets/dismissible_sheet.dart';
+
+part 'widgets/dismissible_sheet_view.dart';
 
 /// Flutter widget that allows you to dismiss page in any direction,
 /// coordinating seamlessly with inner scrollables ([ListView], [CustomScrollView], [PageView], etc.).

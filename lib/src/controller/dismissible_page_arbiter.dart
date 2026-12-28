@@ -66,6 +66,95 @@ class _DismissibleArbiter extends ChangeNotifier {
   late final AnimationController _animationController;
 
   Offset _dragOffset = Offset.zero;
+
+  // Null for a page, which rests at its origin only.
+  _SheetStops? _sheet;
+  int _stop = 0;
+
+  /// Where the page rests, or will once it is released or stops moving.
+  Offset get restOffset {
+    final sheet = _sheet;
+    return sheet == null
+        ? Offset.zero
+        : sheet.toward * sheet.stops[_stop].offset;
+  }
+
+  /// Whether the page is not where it rests. A sheet can rest away from its
+  /// origin, see [isOffsetNonZero].
+  bool get isAwayFromRest => _dragOffset != restOffset;
+
+  /// The index of the current stop of a sheet, 0 when it is fully open.
+  int get stop => _stop;
+
+  /// The detent of the current stop, or null for a sheet without detents.
+  DismissibleSheetDetent? get detent => _sheet?.stops[_stop].detent;
+
+  /// Sets where a sheet rests. The first time, it is put at [initial].
+  void updateSheet(_SheetStops? sheet, {DismissibleSheetDetent? initial}) {
+    final old = _sheet;
+    if (sheet == null || old == sheet) return;
+    final current = old == null ? initial : detent;
+    _sheet = sheet;
+    _details = null;
+    final index = sheet.stops.indexWhere((stop) => stop.detent == current);
+    if (index >= 0) {
+      _stop = index;
+    } else {
+      // Offsets count from fully open, which can be another size now, so this
+      // goes by what is visible.
+      final visible = _sheetSize(sheet) - sheet.along(_dragOffset);
+      _stop = sheet.nearest(sheet.extent - visible);
+    }
+    if (isBusy) return;
+    if (isAnimating) {
+      // The keyboard changes the space with every frame. The sheet keeps its
+      // speed, or it would stand still until the keyboard does.
+      if (_animationTargetOffset == restOffset) return;
+      _afterBuild(() {
+        if (isBusy) return;
+        final velocity = isAnimating
+            ? (_animationTargetOffset - _animationStartOffset) *
+                _animationController.velocity
+            : Offset.zero;
+        _animateTo(restOffset, velocity);
+      });
+    } else if (isAwayFromRest) {
+      _dragOffset = restOffset;
+      if (old != null) _afterBuild(notifyListeners);
+    }
+  }
+
+  /// Moves a sheet to the stop at [index]. A drag in progress is cancelled.
+  void animateToStop(int index) {
+    final sheet = _sheet;
+    if (sheet == null || _isExiting || _isConfirming) return;
+    _stop = index.clamp(0, sheet.stops.length - 1);
+    _dropDrag();
+    if (isAwayFromRest) {
+      animateToRest();
+    } else {
+      _animationController.stop();
+      notifyListeners();
+    }
+  }
+
+  /// Whether a sheet that is fully open can be stretched by [movement].
+  bool canStretch(Offset movement) {
+    final sheet = _sheet;
+    return sheet != null && sheet.canStretch && sheet.along(movement) < 0;
+  }
+
+  // Ends a drag because code moves the page.
+  void _dropDrag() {
+    if (!_isDragging) return;
+    _isDragging = false;
+    _lockedAxis = null;
+    _fireDragCancel();
+    _notifyDragEnded();
+  }
+
+  /// Called when the page has left the screen.
+  VoidCallback? onExited;
   Offset _animationStartOffset = Offset.zero;
   Offset _animationTargetOffset = Offset.zero;
   bool _isPastThreshold = false;
@@ -141,7 +230,7 @@ class _DismissibleArbiter extends ChangeNotifier {
   /// Gives a displaced page to another finger that drags on it, if there is one.
   /// The drag goes on, so neither an end nor a start is reported.
   bool handOver() {
-    if (!_isDragging || !isOffsetNonZero) return false;
+    if (!_isDragging || !isAwayFromRest) return false;
     _waiting.removeWhere(
       (source, pointer) => !(isPointerDown?.call(pointer) ?? false),
     );
@@ -169,8 +258,9 @@ class _DismissibleArbiter extends ChangeNotifier {
     if (_layoutSize == size) return;
     _layoutSize = size;
     _details = null;
-    // The effects of a displaced page depend on its size.
-    if (isOffsetNonZero) _afterBuild(notifyListeners);
+    // The effects of a displaced page depend on its size, and so does how much
+    // of a sheet is visible.
+    if (isOffsetNonZero || _sheet != null) _afterBuild(notifyListeners);
   }
 
   void updateTextDirection(TextDirection textDirection) {
@@ -242,6 +332,10 @@ class _DismissibleArbiter extends ChangeNotifier {
 
   double get progress {
     if (_layoutSize.isEmpty) return 0;
+    final sheet = _sheet;
+    if (sheet != null) {
+      return _sheetDismissRatio(sheet).clamp(0, 1);
+    }
     if (maxTransformValue == 0) {
       return _dragOffset == Offset.zero ? 0 : 1;
     }
@@ -266,6 +360,17 @@ class _DismissibleArbiter extends ChangeNotifier {
         return 0;
     }
   }
+
+  // How far a sheet is past its smallest stop, as a fraction of what is visible
+  // of it there. Negative above that stop.
+  double _sheetDismissRatio(_SheetStops sheet) {
+    final visible = _sheetSize(sheet) - sheet.lowest;
+    if (visible <= 0) return 0;
+    return (sheet.along(_dragOffset) - sheet.lowest) / visible;
+  }
+
+  double _sheetSize(_SheetStops sheet) =>
+      sheet.toward.dx == 0 ? _layoutSize.height : _layoutSize.width;
 
   double get radius => borderRadius.resolveRadius(progress);
   double get scale => lerpDouble(1, minScale, progress)!;
@@ -391,6 +496,16 @@ class _DismissibleArbiter extends ChangeNotifier {
   void applyDelta(Offset delta) {
     if (_isConfirming || _isExiting) return;
     var effectiveDelta = delta * dragSensitivity;
+    final sheet = _sheet;
+    if (sheet != null && direction != DismissiblePageDismissDirection.none) {
+      final position = sheet.along(_dragOffset);
+      final moved =
+          sheet.drag(position, sheet.along(effectiveDelta)) - position;
+      if (moved == 0) return;
+      if (!_isDragging) startDrag();
+      _publish(_dragOffset + sheet.toward * moved);
+      return;
+    }
 
     switch (direction) {
       case DismissiblePageDismissDirection.vertical:
@@ -455,7 +570,11 @@ class _DismissibleArbiter extends ChangeNotifier {
           _FlingDirection.none => _hasReachedDismissThreshold,
         };
 
-    if (shouldDismiss && isOffsetNonZero) {
+    final sheet = _sheet;
+    if (shouldDismiss &&
+        isOffsetNonZero &&
+        (sheet == null || sheet.canDismiss)) {
+      if (sheet != null) _stop = sheet.stops.length - 1;
       _fireDragEnd();
       _notifyDragEnded();
       _confirmDismiss(
@@ -468,12 +587,19 @@ class _DismissibleArbiter extends ChangeNotifier {
           onDismissed();
         },
         onDenied: (resumedVelocity) {
-          if (isOffsetNonZero) animateToZero(resumedVelocity);
+          if (isAwayFromRest) animateToRest(resumedVelocity);
         },
         velocity: axisVelocity,
       );
     } else {
-      if (isOffsetNonZero) animateToZero(axisVelocity);
+      if (sheet != null) {
+        final position = sheet.along(_dragOffset);
+        final speed = sheet.along(velocity);
+        _stop = canFling && speed.abs() > gesture.cancelVelocity
+            ? sheet.next(position, speed)
+            : sheet.nearest(position);
+      }
+      if (isAwayFromRest) animateToRest(axisVelocity);
       _fireDragEnd();
       _notifyDragEnded();
     }
@@ -541,7 +667,7 @@ class _DismissibleArbiter extends ChangeNotifier {
     _isExiting = false;
     _animationStartOffset = Offset.zero;
     _animationTargetOffset = Offset.zero;
-    setOffset(Offset.zero);
+    setOffset(restOffset);
     if (wasDragging) {
       _fireDragCancel();
       _notifyDragEnded();
@@ -554,6 +680,10 @@ class _DismissibleArbiter extends ChangeNotifier {
 
   bool _isPastThresholdAlong(Axis axis) {
     if (_layoutSize.isEmpty) return false;
+    final sheet = _sheet;
+    double ratio(double coordinate, double size) =>
+        sheet == null ? coordinate.abs() / size : _sheetDismissRatio(sheet);
+    if (sheet != null && _sheetDismissRatio(sheet) <= 0) return false;
 
     final horizontalSide =
         (_dragOffset.dx > 0) == (_textDirection == TextDirection.ltr)
@@ -565,11 +695,11 @@ class _DismissibleArbiter extends ChangeNotifier {
     return switch (axis) {
       Axis.horizontal => isDeltaAllowed(Offset(_dragOffset.dx, 0)) &&
           _dragOffset.dx != 0 &&
-          _dragOffset.dx.abs() / _layoutSize.width >=
+          ratio(_dragOffset.dx, _layoutSize.width) >=
               (dismissThresholds[horizontalSide] ?? _kDismissThreshold),
       Axis.vertical => isDeltaAllowed(Offset(0, _dragOffset.dy)) &&
           _dragOffset.dy != 0 &&
-          _dragOffset.dy.abs() / _layoutSize.height >=
+          ratio(_dragOffset.dy, _layoutSize.height) >=
               (dismissThresholds[verticalSide] ?? _kDismissThreshold),
     };
   }
@@ -624,7 +754,11 @@ class _DismissibleArbiter extends ChangeNotifier {
     if (speed <= gesture.flingVelocity) return _FlingDirection.none;
 
     final extent = isHorizontal ? _layoutSize.width : _layoutSize.height;
-    if (extent <= 0 || coordinate.abs() / extent < gesture.flingMinDistance) {
+    final sheet = _sheet;
+    if (extent <= 0) return _FlingDirection.none;
+    final moved =
+        sheet == null ? coordinate.abs() / extent : _sheetDismissRatio(sheet);
+    if (moved < gesture.flingMinDistance || (sheet != null && moved <= 0)) {
       return _FlingDirection.none;
     }
     return isDeltaAllowed(_velocityVector(velocity))
@@ -636,7 +770,7 @@ class _DismissibleArbiter extends ChangeNotifier {
     if (!_isDragging) return;
     _isDragging = false;
     _lockedAxis = null;
-    if (isOffsetNonZero) animateToZero();
+    if (isAwayFromRest) animateToRest();
     _afterBuild(_fireDragCancel);
     _notifyDragEnded();
   }
@@ -648,8 +782,16 @@ class _DismissibleArbiter extends ChangeNotifier {
     if (_isExiting && !isAnimating) _isExiting = false;
   }
 
-  void animateToZero([double velocity = 0]) {
-    _animateTo(Offset.zero, _velocityVector(velocity));
+  /// Brings back a page that started to leave but was not removed.
+  void comeBack() {
+    if (!_isExiting) return;
+    _isExiting = false;
+    _animationController.stop();
+    if (isAwayFromRest) animateToRest();
+  }
+
+  void animateToRest([double velocity = 0]) {
+    _animateTo(restOffset, _velocityVector(velocity));
   }
 
   /// Dismisses the page without a drag: it winds up slightly against the
@@ -661,17 +803,13 @@ class _DismissibleArbiter extends ChangeNotifier {
   /// page's route was popped there is nothing left to dismiss.
   void dismiss({DismissiblePageSide? side}) {
     if (_isExiting || _isConfirming) return;
+    if (!(_sheet?.canDismiss ?? true)) return;
     if (isRouteLeaving?.call() ?? false) return;
-    if (_isDragging) {
-      _isDragging = false;
-      _lockedAxis = null;
-      _fireDragCancel();
-      _notifyDragEnded();
-    }
+    _dropDrag();
     _confirmDismiss(
       onConfirmed: (_) => _dismissNow(side),
       onDenied: (_) {
-        if (isOffsetNonZero) animateToZero();
+        if (isAwayFromRest) animateToRest();
       },
     );
   }
@@ -681,18 +819,22 @@ class _DismissibleArbiter extends ChangeNotifier {
     onDismissStart?.call();
     if (_layoutSize.isEmpty) {
       onDismissed();
+      onExited?.call();
       return;
     }
 
     final width = _exitSize.width;
     final height = _exitSize.height;
     final isLtr = _textDirection == TextDirection.ltr;
-    final target = switch (side ?? _defaultExitSide) {
-      DismissiblePageSide.up => Offset(0, -height),
-      DismissiblePageSide.down => Offset(0, height),
-      DismissiblePageSide.start => Offset(isLtr ? -width : width, 0),
-      DismissiblePageSide.end => Offset(isLtr ? width : -width, 0),
-    };
+    final sheet = _sheet;
+    final target = sheet != null
+        ? Offset(sheet.toward.dx * width, sheet.toward.dy * height)
+        : switch (side ?? _defaultExitSide) {
+            DismissiblePageSide.up => Offset(0, -height),
+            DismissiblePageSide.down => Offset(0, height),
+            DismissiblePageSide.start => Offset(isLtr ? -width : width, 0),
+            DismissiblePageSide.end => Offset(isLtr ? width : -width, 0),
+          };
     final exit = motion.exit;
     _animateTo(
       target,
@@ -771,6 +913,8 @@ class _DismissibleArbiter extends ChangeNotifier {
     final delta = target - _dragOffset;
     if (delta == Offset.zero) {
       setOffset(target);
+      // The finger already took it off-screen.
+      if (_isExiting) onExited?.call();
       return;
     }
     _animationStartOffset = _dragOffset;
@@ -827,6 +971,7 @@ class _DismissibleArbiter extends ChangeNotifier {
     if (status == AnimationStatus.completed) {
       setOffset(_animationTargetOffset);
       _animationStartOffset = _animationTargetOffset;
+      if (_isExiting) onExited?.call();
     }
   }
 

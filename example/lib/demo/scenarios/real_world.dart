@@ -3,6 +3,7 @@ import 'package:dismissible_page_example/demo/scenarios/fade_dismiss.dart';
 import 'package:dismissible_page_example/demo/scenarios/music_player.dart';
 import 'package:dismissible_page_example/demo/scenarios/photo_gallery.dart';
 import 'package:dismissible_page_example/demo/scenarios/share_sheet.dart';
+import 'package:dismissible_page_example/demo/scenarios/sheet_lab.dart';
 import 'package:dismissible_page_example/demo/scenarios/today.dart';
 import 'package:dismissible_page_example/demo/scenarios/shop.dart';
 import 'package:dismissible_page_example/demo/scenarios/comments_sheet.dart';
@@ -98,6 +99,16 @@ class RealWorldScenarios extends StatelessWidget {
           color: const Color(0xff5856d6),
           tags: const ['Bottom sheet', 'Scrolling content', 'Keyboard'],
           onTap: () => showCommentsSheet(context),
+        ),
+        ScenarioCard(
+          title: 'Sheet lab',
+          subtitle: 'Snap points, side and top sheets, over a live page',
+          icon: Icons.layers_rounded,
+          color: const Color(0xff34c759),
+          tags: const ['Detents', 'Persistent', 'Controller'],
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const SheetLabPage()),
+          ),
         ),
         ScenarioCard(
           title: 'Fade on dismiss',

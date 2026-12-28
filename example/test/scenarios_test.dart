@@ -7,6 +7,7 @@ import 'package:dismissible_page_example/demo/scenarios/dismissible_interactive_
 import 'package:dismissible_page_example/demo/scenarios/music_player.dart';
 import 'package:dismissible_page_example/demo/scenarios/photo_gallery.dart';
 import 'package:dismissible_page_example/demo/scenarios/share_sheet.dart';
+import 'package:dismissible_page_example/demo/scenarios/sheet_lab.dart';
 import 'package:dismissible_page_example/demo/scenarios/shop.dart';
 import 'package:dismissible_page_example/demo/scenarios/today.dart';
 import 'package:dismissible_page_example/demo/widgets/dismissible_screen.dart';
@@ -403,5 +404,19 @@ void main() {
     expect(find.byType(CommentsSheet), findsOneWidget);
     await dragAndSettle(tester, list, const Offset(0, 350));
     expect(find.byType(CommentsSheet), findsNothing);
+  });
+
+  testWidgets('sheet lab opens and closes every sheet', (tester) async {
+    await pumpApp(tester, const SheetLabPage());
+    await tester.pumpAndSettle();
+    expect(find.text('Nearby places'), findsOneWidget);
+    for (final kind in SheetKind.values) {
+      await tester.tap(find.text(kind.label));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Close sheet'), findsOneWidget, reason: kind.name);
+      await tester.tap(find.byTooltip('Close sheet'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Close sheet'), findsNothing, reason: kind.name);
+    }
   });
 }

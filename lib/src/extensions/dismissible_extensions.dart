@@ -31,20 +31,31 @@ extension DismissibleContextExt on BuildContext {
     );
   }
 
-  /// Shows a modal bottom sheet that is dragged down to close, also from a
-  /// scrollable in it that uses the `controller` given to [builder].
+  /// Shows a modal sheet that is dragged away to close, also from a scrollable
+  /// in it that uses the `controller` given to [builder].
   ///
   /// Completes with the value given to [Navigator.pop], or null when the sheet
   /// is swiped away or its barrier is tapped. See
-  /// [DismissibleBottomSheetRoute] for the parameters.
-  Future<T?> showDismissibleBottomSheet<T>({
-    required DismissibleBottomSheetBuilder builder,
-    double maxHeightFactor = 0.9,
+  /// [DismissibleSheetPage] for the parameters.
+  Future<T?> showDismissibleSheet<T>({
+    required DismissibleSheetBuilder builder,
+    DismissiblePageSide side = DismissiblePageSide.down,
+    List<DismissibleSheetDetent>? detents,
+    DismissibleSheetDetent? initialDetent,
+    DismissibleSheetController? sheetController,
+    double maxExtentFactor = 0.9,
     double maxWidth = 640,
-    BorderRadius borderRadius = _kSheetRadius,
+    BorderRadiusGeometry? borderRadius,
+    EdgeInsetsGeometry margin = EdgeInsets.zero,
+    bool enableDrag = true,
+    bool enableStretch = true,
+    bool dismissKeyboardOnDrag = false,
+    bool enableHeroes = false,
     DismissiblePageGesture gesture = _kSheetGesture,
     DismissiblePageMotion motion = const DismissiblePageMotion(),
     Color barrierColor = _kSheetBarrierColor,
+    double barrierBlur = 0,
+    bool scaleBackground = false,
     bool barrierDismissible = true,
     String? barrierLabel,
     String? semanticLabel,
@@ -57,23 +68,33 @@ extension DismissibleContextExt on BuildContext {
     // Themes between here and the navigator apply to the sheet too.
     final themes = InheritedTheme.capture(from: this, to: navigator.context);
     return navigator.push(
-      DismissibleBottomSheetRoute<T>(
+      DismissibleSheetPage<T>(
         builder: (_, controller) => themes.wrap(
           Builder(builder: (context) => builder(context, controller)),
         ),
-        maxHeightFactor: maxHeightFactor,
+        side: side,
+        detents: detents,
+        initialDetent: initialDetent,
+        sheetController: sheetController,
+        maxExtentFactor: maxExtentFactor,
         maxWidth: maxWidth,
         borderRadius: borderRadius,
+        margin: margin,
+        enableDrag: enableDrag,
+        enableStretch: enableStretch,
+        dismissKeyboardOnDrag: dismissKeyboardOnDrag,
+        enableHeroes: enableHeroes,
         gesture: gesture,
         motion: motion,
         barrierColor: barrierColor,
+        barrierBlur: barrierBlur,
+        scaleBackground: scaleBackground,
         barrierDismissible: barrierDismissible,
         barrierLabel: barrierLabel,
         semanticLabel: semanticLabel,
         transitionDuration: transitionDuration,
         reverseTransitionDuration: reverseTransitionDuration,
-        settings: settings,
-      ),
+      )._createRoute(settings),
     );
   }
 }

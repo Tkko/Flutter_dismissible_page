@@ -1,0 +1,598 @@
+part of '../dismissible_page.dart';
+
+/// Builds the content of a sheet. Give `controller` to the scrollable
+/// in it, so that a pull from its top moves the sheet.
+typedef DismissibleSheetBuilder = Widget Function(
+  BuildContext context,
+  DismissiblePageScrollController controller,
+);
+
+/// What modal and persistent sheets have in common.
+@immutable
+class _SheetOptions {
+  const _SheetOptions({
+    required this.builder,
+    required this.side,
+    required this.detents,
+    required this.initialDetent,
+    required this.controller,
+    required this.maxExtentFactor,
+    required this.maxWidth,
+    required this.borderRadius,
+    required this.margin,
+    required this.enableDrag,
+    required this.enableStretch,
+    required this.dismissKeyboardOnDrag,
+    required this.gesture,
+    required this.motion,
+    required this.semanticLabel,
+    this.canDismiss = true,
+  });
+
+  final DismissibleSheetBuilder builder;
+  final DismissiblePageSide side;
+  final List<DismissibleSheetDetent>? detents;
+  final DismissibleSheetDetent? initialDetent;
+  final DismissibleSheetController? controller;
+  final double maxExtentFactor;
+  final double maxWidth;
+  final BorderRadiusGeometry? borderRadius;
+  final EdgeInsetsGeometry margin;
+  final bool enableDrag;
+  final bool enableStretch;
+  final bool dismissKeyboardOnDrag;
+  final DismissiblePageGesture gesture;
+  final DismissiblePageMotion motion;
+  final String? semanticLabel;
+  final bool canDismiss;
+
+  bool get isVertical =>
+      side == DismissiblePageSide.up || side == DismissiblePageSide.down;
+
+  static bool debugCheck(
+    List<DismissibleSheetDetent>? detents,
+    DismissibleSheetDetent? initialDetent,
+  ) {
+    assert(detents == null || detents.isNotEmpty, 'detents must not be empty');
+    assert(
+      initialDetent == null || (detents?.contains(initialDetent) ?? false),
+      'initialDetent must be one of the detents',
+    );
+    return true;
+  }
+}
+
+/// Lays out a sheet at its side of the space it is given, and moves it.
+class _SheetView extends StatefulWidget {
+  const _SheetView({
+    required this.options,
+    required this.onDismissed,
+    this.onWillDismiss,
+    this.onDismissStart,
+    this.onExited,
+    this.onMove,
+    this.transition,
+    this.slide,
+    super.key,
+  });
+
+  final _SheetOptions options;
+  final VoidCallback onDismissed;
+  final FutureOr<bool> Function()? onWillDismiss;
+  final VoidCallback? onDismissStart;
+  final VoidCallback? onExited;
+
+  /// Called when the sheet moves, with how far it is dismissed, and how close
+  /// it is to its largest detent.
+  final void Function(double dismissed, double expanded)? onMove;
+
+  /// The transition of a modal sheet, and how far out it currently has it, from
+  /// 0.0 to 1.0.
+  final Animation<double>? transition;
+  final double Function()? slide;
+
+  @override
+  State<_SheetView> createState() => _SheetViewState();
+}
+
+class _SheetViewState extends State<_SheetView> {
+  final GlobalKey<_DismissiblePageCoreState> _coreKey = GlobalKey();
+  final GlobalKey _contentKey = GlobalKey();
+  final FocusNode _focusNode = FocusNode(
+    debugLabel: 'DismissibleSheet',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
+  _DismissibleArbiter? get _arbiter => _coreKey.currentState?._arbiter;
+
+  // The part of the margin that leaves with the sheet, see [_layout].
+  double _edgeMargin = 0;
+
+  // Where the transition had the sheet when it started to leave by itself. From
+  // then on the page moves it, and the transition must not move it as well.
+  double? _leavingFrom;
+
+  bool _isKeyboardOpen = false;
+  DismissibleSheetDetent? _detentBeforeKeyboard;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.options.controller?._attach(this);
+    // The arbiter exists once the sheet is laid out.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _arbiter?.addListener(_handleMove);
+      _handleMove();
+    });
+  }
+
+  @override
+  void didUpdateWidget(_SheetView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final controller = widget.options.controller;
+    if (controller != oldWidget.options.controller) {
+      oldWidget.options.controller?._detach(this);
+      controller?._attach(this);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.options.controller?._detach(this);
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  double get _extent {
+    final size = _arbiter?._layoutSize ?? Size.zero;
+    return widget.options.isVertical ? size.height : size.width;
+  }
+
+  // How far the sheet is moved out by its drag.
+  double get _position {
+    final arbiter = _arbiter;
+    return arbiter?._sheet?.along(arbiter.offset) ?? 0;
+  }
+
+  double get _visibleExtent => max(0, _extent - _edgeMargin - _position);
+
+  void _handleMove() {
+    if (!mounted) return;
+    final arbiter = _arbiter;
+    if (arbiter == null) return;
+    widget.options.controller?._notify();
+    // Fully open at the largest detent, and not at all at the next one.
+    final next = arbiter._sheet?.stops
+            .firstWhere((stop) => stop.offset > 0, orElse: () => _noStop)
+            .offset ??
+        0;
+    widget.onMove?.call(
+      arbiter.progress,
+      next == 0 ? 1 : (1 - _position / next).clamp(0, 1),
+    );
+  }
+
+  static const _SheetStop _noStop = (offset: 0, detent: null);
+
+  void _animateTo(DismissibleSheetDetent detent) {
+    final arbiter = _arbiter;
+    if (arbiter == null) return;
+    final index =
+        arbiter._sheet!.stops.indexWhere((stop) => stop.detent == detent);
+    assert(index >= 0, '$detent is not one of the detents of the sheet');
+    _detentBeforeKeyboard = null;
+    if (index >= 0) arbiter.animateToStop(index);
+  }
+
+  // Brings back a sheet that left but was not removed.
+  void _comeBack() {
+    _leavingFrom = null;
+    _arbiter?.comeBack();
+  }
+
+  void _handleDismissStart() {
+    _leavingFrom = _slideFraction;
+    widget.onDismissStart?.call();
+  }
+
+  void _handleDragStart() {
+    _detentBeforeKeyboard = null;
+    // Like a scrollable with [ScrollViewKeyboardDismissBehavior.onDrag].
+    if (widget.options.dismissKeyboardOnDrag && _focusNode.hasFocus) {
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
+  }
+
+  // At a small detent the focused field can be off-screen, so the sheet opens
+  // fully for the keyboard, and goes back afterwards unless the user moved it.
+  void _followKeyboard() {
+    final arbiter = _arbiter;
+    if (!mounted || arbiter == null) return;
+    if (_isKeyboardOpen && _focusNode.hasFocus) {
+      if (arbiter.stop == 0 || arbiter.isBusy) return;
+      _detentBeforeKeyboard ??= arbiter.detent;
+      arbiter.animateToStop(0);
+    } else if (!_isKeyboardOpen && _detentBeforeKeyboard != null) {
+      final detent = _detentBeforeKeyboard!;
+      // The app can have changed the detents meanwhile.
+      final stop =
+          arbiter._sheet!.stops.indexWhere((stop) => stop.detent == detent);
+      if (stop >= 0 && !arbiter.isBusy) arbiter.animateToStop(stop);
+      _detentBeforeKeyboard = null;
+    }
+  }
+
+  // The transition moves the sheet by what is visible of it, as a fraction of
+  // all of it.
+  double get _slideFraction {
+    final slide = widget.slide?.call() ?? 0;
+    final extent = _extent;
+    if (_leavingFrom != null) return _leavingFrom!;
+    return extent == 0
+        ? slide
+        : slide * (1 - _position / extent).clamp(0.0, 1.0);
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: _layout);
+
+  Widget _layout(BuildContext context, BoxConstraints constraints) {
+    assert(
+      constraints.hasBoundedWidth && constraints.hasBoundedHeight,
+      'A sheet needs a bounded space, such as that of a Stack.',
+    );
+    final options = widget.options;
+    final side = options.side;
+    final isLtr = Directionality.of(context) == TextDirection.ltr;
+    final isLeft =
+        side == (isLtr ? DismissiblePageSide.start : DismissiblePageSide.end);
+    final toward = switch (side) {
+      DismissiblePageSide.down => const Offset(0, 1),
+      DismissiblePageSide.up => const Offset(0, -1),
+      _ => Offset(isLeft ? -1 : 1, 0),
+    };
+    final media = MediaQuery.of(context);
+    final safe = media.padding;
+    final keyboard = media.viewInsets.bottom;
+    final margin = options.margin.resolve(Directionality.of(context));
+
+    // A Scaffold can already have made room for the keyboard, so this asks the
+    // view.
+    final isKeyboardOpen =
+        (View.maybeOf(context)?.viewInsets.bottom ?? keyboard) > 0;
+    if (isKeyboardOpen != _isKeyboardOpen) {
+      _isKeyboardOpen = isKeyboardOpen;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _followKeyboard());
+    }
+
+    // The margin at the edge of the screen is a part of the page, so that the
+    // page moves far enough to take the sheet off-screen. The rest is around it.
+    final edge = toward.dy > 0
+        ? margin.bottom
+        : toward.dy < 0
+            ? margin.top
+            : isLeft
+                ? margin.left
+                : margin.right;
+    _edgeMargin = edge;
+    final around = EdgeInsets.fromLTRB(
+      margin.left - (isLeft && !options.isVertical ? edge : 0),
+      margin.top - (toward.dy < 0 ? edge : 0),
+      margin.right - (!isLeft && !options.isVertical ? edge : 0),
+      margin.bottom - (toward.dy > 0 ? edge : 0) + keyboard,
+    );
+
+    // The sheet stays clear of what is on the opposite side, such as the status
+    // bar above a bottom sheet.
+    final opposite = toward.dy > 0
+        ? safe.top
+        : toward.dy < 0
+            ? safe.bottom
+            : isLeft
+                ? safe.right
+                : safe.left;
+    final space =
+        options.isVertical ? constraints.maxHeight : constraints.maxWidth;
+    final available = max(
+      0.0,
+      space -
+          opposite -
+          (options.isVertical ? around.vertical : around.horizontal),
+    );
+    final cross = max(
+      0.0,
+      options.isVertical
+          ? min(options.maxWidth, constraints.maxWidth - around.horizontal)
+          : constraints.maxHeight - around.vertical,
+    );
+
+    final detents = options.detents;
+    final extents = <({double extent, DismissibleSheetDetent? detent})>[
+      if (detents != null)
+        for (final detent in detents)
+          (
+            extent: min(detent._resolve(space), max(0, available - edge)),
+            detent: detent,
+          ),
+    ]..sort((a, b) => b.extent.compareTo(a.extent));
+    final double limit;
+    if (extents.isNotEmpty) {
+      limit = extents.first.extent + edge;
+    } else {
+      final wanted = space * options.maxExtentFactor;
+      limit = min(
+        available,
+        edge + (options.isVertical ? wanted : min(wanted, options.maxWidth)),
+      );
+    }
+    final smallest = extents.isEmpty ? 0.0 : limit;
+
+    final stops = _SheetStops(
+      toward: toward,
+      extent: smallest,
+      canDismiss: options.canDismiss,
+      canStretch: options.enableStretch,
+      stops: extents.isEmpty
+          ? const [_noStop]
+          : [
+              for (final (:extent, :detent) in extents)
+                (offset: extents.first.extent - extent, detent: detent),
+            ],
+    );
+
+    // What is left of the safe area at the edge once the margin is taken off.
+    double inner(double padding) => max(0, padding - edge);
+    final padding = switch (toward) {
+      Offset(dy: > 0) => safe.copyWith(top: 0, bottom: inner(safe.bottom)),
+      Offset(dy: < 0) => safe.copyWith(top: inner(safe.top), bottom: 0),
+      _ when isLeft => safe.copyWith(left: inner(safe.left), right: 0),
+      _ => safe.copyWith(left: 0, right: inner(safe.right)),
+    };
+
+    final core = _DismissiblePageCore(
+      key: _coreKey,
+      sheet: stops,
+      initialDetent: options.initialDetent ?? extents.lastOrNull?.detent,
+      enabled: true,
+      isFullScreen: true,
+      contentPadding: EdgeInsets.zero,
+      onDismissed: widget.onDismissed,
+      onWillDismiss: widget.onWillDismiss,
+      onDismissStart: _handleDismissStart,
+      onExited: widget.onExited,
+      onDragStart: _handleDragStart,
+      direction: !options.enableDrag
+          ? DismissiblePageDismissDirection.none
+          : switch (side) {
+              DismissiblePageSide.down => DismissiblePageDismissDirection.down,
+              DismissiblePageSide.up => DismissiblePageDismissDirection.up,
+              DismissiblePageSide.start =>
+                DismissiblePageDismissDirection.endToStart,
+              DismissiblePageSide.end =>
+                DismissiblePageDismissDirection.startToEnd,
+            },
+      // Touches beside the sheet, such as on its margin or above a small
+      // detent, are for what is behind it.
+      hitTestBehavior: HitTestBehavior.deferToChild,
+      dragStartBehavior: DragStartBehavior.down,
+      background: const DismissiblePageBackground.none(),
+      borderRadius: const DismissiblePageRadius.none(),
+      gesture: options.gesture,
+      // The sheet sticks to the finger.
+      transform: const DismissiblePageTransform(
+        dragSensitivity: 1,
+        minScale: 1,
+        maxTransformValue: 1,
+      ),
+      motion: DismissiblePageMotion(
+        rebound: options.motion.rebound,
+        exit: options.motion.exit,
+        continueOnDismiss: true,
+        thresholdHaptics: options.motion.thresholdHaptics,
+      ),
+      semanticLabel: options.semanticLabel,
+      contentBuilder: (context, controller) => Padding(
+        padding: EdgeInsets.only(
+          left: toward.dx < 0 ? edge : 0,
+          top: toward.dy < 0 ? edge : 0,
+          right: toward.dx > 0 ? edge : 0,
+          bottom: toward.dy > 0 ? edge : 0,
+        ),
+        child: _content(controller, toward, canGrow: edge == 0),
+      ),
+    );
+
+    return Padding(
+      padding: around,
+      child: Align(
+        alignment: Alignment(toward.dx, toward.dy),
+        child: ConstrainedBox(
+          constraints: options.isVertical
+              ? BoxConstraints(
+                  minWidth: cross,
+                  maxWidth: cross,
+                  minHeight: smallest,
+                  maxHeight: limit,
+                )
+              : BoxConstraints(
+                  minWidth: smallest,
+                  maxWidth: limit,
+                  minHeight: cross,
+                  maxHeight: cross,
+                ),
+          child: MediaQuery(
+            data: media
+                .copyWith(padding: padding)
+                .removeViewInsets(removeBottom: true),
+            child: widget.transition == null
+                ? core
+                : AnimatedBuilder(
+                    animation: widget.transition!,
+                    builder: (context, child) => FractionalTranslation(
+                      translation: toward * _slideFraction,
+                      child: child,
+                    ),
+                    child: core,
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _content(
+    DismissiblePageScrollController controller,
+    Offset toward, {
+    required bool canGrow,
+  }) {
+    final radius = widget.options.borderRadius ??
+        switch (widget.options.side) {
+          DismissiblePageSide.down =>
+            const BorderRadius.vertical(top: _kSheetRadius),
+          DismissiblePageSide.up =>
+            const BorderRadius.vertical(bottom: _kSheetRadius),
+          DismissiblePageSide.start =>
+            const BorderRadiusDirectional.horizontal(end: _kSheetRadius),
+          DismissiblePageSide.end =>
+            const BorderRadiusDirectional.horizontal(start: _kSheetRadius),
+        };
+    return Builder(
+      builder: (context) => _SheetStretch(
+        arbiter:
+            context.getInheritedWidgetOfExactType<_DismissibleScope>()!.arbiter,
+        // A floating sheet has a gap at the edge anyway.
+        toward: canGrow ? toward : null,
+        child: ClipRRect(
+          borderRadius: radius,
+          // Gaps in the content belong to the sheet, not to what is behind it.
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            child: Focus(
+              focusNode: _focusNode,
+              includeSemantics: false,
+              onFocusChange: (hasFocus) {
+                if (hasFocus) _followKeyboard();
+              },
+              child: Builder(
+                key: _contentKey,
+                builder: (context) =>
+                    widget.options.builder(context, controller),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Makes a sheet that is pulled past fully open larger, by the gap that would
+/// open between it and the edge of the screen. The sheet grows out of its own
+/// bounds, so nothing around it is laid out again.
+class _SheetStretch extends SingleChildRenderObjectWidget {
+  const _SheetStretch({
+    required this.arbiter,
+    required this.toward,
+    super.child,
+  });
+
+  final _DismissibleArbiter arbiter;
+  final Offset? toward;
+
+  @override
+  _RenderSheetStretch createRenderObject(BuildContext context) =>
+      _RenderSheetStretch(arbiter, toward);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderSheetStretch renderObject,
+  ) {
+    renderObject
+      ..arbiter = arbiter
+      ..toward = toward;
+  }
+}
+
+class _RenderSheetStretch extends RenderShiftedBox {
+  _RenderSheetStretch(this._arbiter, this._toward) : super(null);
+
+  _DismissibleArbiter _arbiter;
+  set arbiter(_DismissibleArbiter value) {
+    if (value == _arbiter) return;
+    if (attached) {
+      _arbiter.removeListener(_handleMove);
+      value.addListener(_handleMove);
+    }
+    _arbiter = value;
+    _handleMove();
+  }
+
+  Offset? _toward;
+  set toward(Offset? value) {
+    if (value == _toward) return;
+    _toward = value;
+    _handleMove();
+  }
+
+  double _gap = 0;
+
+  double get _currentGap {
+    final toward = _toward;
+    if (toward == null) return 0;
+    final offset = _arbiter.offset;
+    return max(0, -(offset.dx * toward.dx + offset.dy * toward.dy));
+  }
+
+  void _handleMove() {
+    if (_currentGap != _gap) markNeedsLayout();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _arbiter.addListener(_handleMove);
+  }
+
+  @override
+  void detach() {
+    _arbiter.removeListener(_handleMove);
+    super.detach();
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      child?.getDryLayout(constraints) ?? constraints.smallest;
+
+  @override
+  void performLayout() {
+    _gap = _currentGap;
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    child.layout(constraints, parentUsesSize: true);
+    size = child.size;
+    final parentData = child.parentData! as BoxParentData;
+    parentData.offset = Offset.zero;
+    final toward = _toward;
+    if (_gap == 0 || toward == null) return;
+    child.layout(
+      BoxConstraints.tight(
+        Size(
+          size.width + _gap * toward.dx.abs(),
+          size.height + _gap * toward.dy.abs(),
+        ),
+      ),
+      parentUsesSize: true,
+    );
+    // It grows towards the edge of the screen.
+    parentData.offset = Offset(
+      toward.dx < 0 ? -_gap : 0,
+      toward.dy < 0 ? -_gap : 0,
+    );
+  }
+}

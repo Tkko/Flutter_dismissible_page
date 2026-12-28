@@ -52,13 +52,27 @@ const Duration _transitionDuration = Duration(milliseconds: 250);
 /// A sheet follows the finger one to one and is pulled from its list, so it has
 /// to move further than a page before it closes.
 const DismissiblePageGesture _kSheetGesture = DismissiblePageGesture(
-  dismissThresholds: {DismissiblePageSide.down: 0.35},
+  dismissThresholds: {
+    DismissiblePageSide.up: 0.35,
+    DismissiblePageSide.down: 0.35,
+    DismissiblePageSide.start: 0.35,
+    DismissiblePageSide.end: 0.35,
+  },
   flingVelocity: 700,
   flingMinDistance: 0.05,
 );
 
-const BorderRadius _kSheetRadius =
-    BorderRadius.vertical(top: Radius.circular(28));
+const Radius _kSheetRadius = Radius.circular(28);
+
+/// The farthest a sheet moves past its ends, in logical pixels...
+const double _kStretchLimit = 90;
+
+/// ...and how much of the finger's movement it follows at first.
+const double _kStretchStiffness = 0.55;
+
+/// How much smaller the page behind a sheet gets, and its corners then.
+const double _kBackgroundScale = 0.08;
+const double _kBackgroundRadius = 12;
 
 /// The same value as Material's `Colors.black54`.
 const Color _kSheetBarrierColor = Color(0x8A000000);
