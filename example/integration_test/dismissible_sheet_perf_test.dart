@@ -29,6 +29,9 @@ class _Benchmark {
   final IntegrationTestWidgetsFlutterBinding binding;
   final WidgetTester tester;
 
+  // When each part of a scenario started, to tell where a frame is missing.
+  final _parts = <(int, String)>[];
+
   Size get screen => tester.view.physicalSize / tester.view.devicePixelRatio;
 
   /// A point on the screen, both from 0 to 1.
@@ -39,6 +42,7 @@ class _Benchmark {
   /// An app that is not visible, such as right after its start, draws nothing
   /// and schedules no frames either.
   Future<void> settle() async {
+    _parts.add((Timeline.now, 'settle'));
     final clock = Stopwatch()..start();
     do {
       await tester.pump(const Duration(milliseconds: 16));
@@ -58,6 +62,7 @@ class _Benchmark {
   /// fling into another gesture, which may end elsewhere.
   Future<void> drag(Offset from, Offset by, Duration duration) async {
     final distance = by.scale(screen.width, screen.height);
+    _parts.add((Timeline.now, 'drag'));
     final gesture = await tester.startGesture(from);
     final clock = Stopwatch()..start();
     var last = Duration.zero;
@@ -103,25 +108,46 @@ class _Benchmark {
     binding.removeTimingsCallback(collect);
 
     final refreshRate = tester.view.display.refreshRate;
-    final results = [
+    final rate = refreshRate > 0 ? refreshRate : 60.0;
+    final runs = [
       for (final (start, end) in spans)
-        _summarize(
-          [
-            for (final timing in timings)
-              if (timing.timestampInMicroseconds(FramePhase.buildStart)
-                  case final time when time >= start && time <= end)
-                timing,
-          ],
-          refreshRate > 0 ? refreshRate : 60,
-        ),
+        [
+          for (final timing in timings)
+            if (timing.timestampInMicroseconds(FramePhase.buildStart)
+                case final time when time >= start && time <= end)
+              timing,
+        ],
     ];
+    final results = [for (final frames in runs) _summarize(frames, rate)];
     (binding.reportData ??= {})[name] = {
       'is_debug': kDebugMode,
       'refresh_rate': refreshRate,
       'content_build_count': buildsContent ? 1 : 0,
       'first_run': results.first,
       'runs': results.sublist(1),
+      'gaps': [for (final frames in runs.skip(1)) _gaps(frames, rate)],
     };
+  }
+
+  /// Where frames are missing in a run, and what was going on: a gap without a
+  /// slow frame before it, or a wait after it, does not come from the sheet.
+  List<Map<String, dynamic>> _gaps(List<FrameTiming> frames, double rate) {
+    int time(FrameTiming frame) =>
+        frame.timestampInMicroseconds(FramePhase.vsyncStart);
+    return [
+      for (var i = 1; i < frames.length; i++)
+        if (time(frames[i]) - time(frames[i - 1]) case final gap
+            when (gap * rate / 1e6).round() > 1)
+          {
+            'part': _parts.lastWhere((part) => part.$1 <= time(frames[i])).$2,
+            'frame': i,
+            'gap_ms': gap / 1000,
+            'build_before_ms': frames[i - 1].buildDuration.inMicroseconds / 1e3,
+            'raster_before_ms':
+                frames[i - 1].rasterDuration.inMicroseconds / 1e3,
+            'wait_after_ms': frames[i].vsyncOverhead.inMicroseconds / 1e3,
+          },
+    ];
   }
 
   Map<String, dynamic> _summarize(

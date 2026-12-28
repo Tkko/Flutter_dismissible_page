@@ -202,6 +202,7 @@ Future<void> main() => integrationDriver(
               'dropped_frame_count': dropped,
               'first_run': firstRun,
               'runs': reportData['runs'],
+              'gaps': reportData['gaps'],
             },
             'build_budget': '< 4.00ms',
             'raster_target': '< 8.33ms (120fps)',
