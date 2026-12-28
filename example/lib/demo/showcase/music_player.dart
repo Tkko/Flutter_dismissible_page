@@ -31,7 +31,12 @@ class _MusicPageState extends State<MusicPage>
     vsync: this,
     duration: const Duration(minutes: 3, seconds: 24),
     value: 0.32,
-  )..forward();
+  )
+    ..addStatusListener((status) {
+      // The button says Play again.
+      if (status == AnimationStatus.completed) setState(() {});
+    })
+    ..forward();
   int _current = 0;
 
   double get _miniExtent =>
@@ -50,9 +55,14 @@ class _MusicPageState extends State<MusicPage>
     super.dispose();
   }
 
-  void _togglePlaying() => setState(
-        () => _playback.isAnimating ? _playback.stop() : _playback.forward(),
-      );
+  void _togglePlaying() => setState(() {
+        if (_playback.isAnimating) {
+          _playback.stop();
+        } else {
+          // From the start again, once the track is over.
+          _playback.forward(from: _playback.isCompleted ? 0 : null);
+        }
+      });
 
   void _play(int index) => setState(() {
         _current = index % demoTracks.length;

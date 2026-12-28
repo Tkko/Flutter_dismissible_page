@@ -23,6 +23,7 @@ class _PhotoGalleryPageState extends State<PhotoGalleryPage> {
 
   // The photo that is open. Its place in the grid is empty meanwhile.
   final _open = ValueNotifier<int?>(null);
+  int _views = 0;
 
   @override
   void dispose() {
@@ -31,6 +32,7 @@ class _PhotoGalleryPageState extends State<PhotoGalleryPage> {
   }
 
   Future<void> _view(int index) async {
+    final view = ++_views;
     _open.value = index;
     await context.pushTransparentRoute<void>(
       PhotoViewerPage(
@@ -40,9 +42,9 @@ class _PhotoGalleryPageState extends State<PhotoGalleryPage> {
       transitionDuration: const Duration(milliseconds: 300),
       reverseTransitionDuration: _wayBack,
     );
-    // Empty until the photo has landed in it.
+    // Empty until the photo has landed in it, unless another one is open by then.
     await Future<void>.delayed(_wayBack);
-    if (mounted) _open.value = null;
+    if (mounted && view == _views) _open.value = null;
   }
 
   @override

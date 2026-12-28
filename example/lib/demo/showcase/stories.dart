@@ -7,6 +7,7 @@ import 'package:dismissible_page_example/demo/sheets/sheet_scaffold.dart';
 import 'package:dismissible_page_example/demo/theme/demo_text.dart';
 import 'package:dismissible_page_example/demo/widgets/demo_image.dart';
 import 'package:dismissible_page_example/demo/widgets/expanding_hero.dart';
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:material_ui/material_ui.dart';
 
 const _avatarSize = 66.0;
@@ -139,6 +140,8 @@ class _StoriesPageState extends State<StoriesPage>
   // Which photo of each author is open.
   final _photos = List.filled(demoAuthors.length, 0);
   bool _isHeld = false;
+  Duration _heldSince = Duration.zero;
+  bool _wasHeldLong = false;
   bool _isReplying = false;
 
   @override
@@ -166,8 +169,19 @@ class _StoriesPageState extends State<StoriesPage>
     _resumeOrPause();
   }
 
-  void _resumeOrPause() =>
-      _isHeld || _isReplying ? _timer.stop() : _timer.forward();
+  void _resumeOrPause() {
+    if (_isHeld || _isReplying) {
+      _timer.stop();
+    } else {
+      // It is over if the turn to the next author was stopped by a finger.
+      _timer.forward(from: _timer.isCompleted ? 0 : null);
+    }
+  }
+
+  /// A finger that only held the story to pause it does not turn it.
+  void _handleTap(int by) {
+    if (!_wasHeldLong) _go(by);
+  }
 
   /// Goes to the next photo, or the previous one if [by] is -1.
   void _go(int by) {
@@ -217,8 +231,15 @@ class _StoriesPageState extends State<StoriesPage>
         // The photo flies into its avatar, so the page must not slide away too.
         exitsThroughHero: true,
         child: Listener(
-          onPointerDown: (_) => _setHeld(true),
-          onPointerUp: (_) => _setHeld(false),
+          onPointerDown: (event) {
+            _heldSince = event.timeStamp;
+            _setHeld(true);
+          },
+          // Comes before the tap that it completes.
+          onPointerUp: (event) {
+            _wasHeldLong = event.timeStamp - _heldSince >= kLongPressTimeout;
+            _setHeld(false);
+          },
           onPointerCancel: (_) => _setHeld(false),
           child: Material(
             color: Colors.transparent,
@@ -236,7 +257,7 @@ class _StoriesPageState extends State<StoriesPage>
                     author: demoAuthors[index],
                     photo: _photos[index],
                     timer: index == _author ? _timer : null,
-                    onStep: _go,
+                    onStep: _handleTap,
                     onReply: _reply,
                   ),
                 ),

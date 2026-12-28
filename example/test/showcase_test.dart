@@ -197,7 +197,120 @@ void main() {
     expect(find.byType(StoriesPage), findsNothing);
   });
 
+  group('a story', () {
+    Future<void> open(WidgetTester tester) async {
+      await pumpApp(tester, const StoriesPage(initialAuthor: 0));
+      await run(tester, 300);
+    }
+
+    // The bar of a photo of the first author.
+    double? progress(WidgetTester tester, int photo) => tester
+        .widgetList<LinearProgressIndicator>(
+          find.byType(LinearProgressIndicator),
+        )
+        .elementAt(photo)
+        .value;
+
+    testWidgets('stays after it was held, and goes on after a tap',
+        (tester) async {
+      await open(tester);
+      final hold = await tester.startGesture(const Offset(330, 420));
+      await run(tester, 3000);
+      await hold.up(timeStamp: const Duration(seconds: 3));
+      await run(tester, 100);
+      expect(progress(tester, 0), lessThan(1));
+
+      final tap = await tester.startGesture(const Offset(330, 420));
+      await tap.up(timeStamp: const Duration(milliseconds: 90));
+      await run(tester, 100);
+      expect(progress(tester, 0), 1);
+      expect(progress(tester, 1), lessThan(0.1));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('can still be dragged away after it was held', (tester) async {
+      await pumpApp(tester, const DemoHome());
+      await tester.tap(find.text('Nina'));
+      await run(tester, 700);
+      final finger = await tester.startGesture(const Offset(200, 330));
+      await run(tester, 1000);
+      for (var i = 0; i < 20; i++) {
+        await finger.moveBy(const Offset(0, 16));
+        await run(tester, 16);
+      }
+      await finger.up(timeStamp: const Duration(milliseconds: 1400));
+      await run(tester, 900);
+      expect(find.byType(StoriesPage), findsNothing);
+    });
+
+    testWidgets('goes on after the turn to the next author was stopped',
+        (tester) async {
+      await open(tester);
+      for (var photo = 0; photo < 2; photo++) {
+        await tester.tapAt(const Offset(330, 420));
+        await run(tester, 50);
+      }
+      final luka = find.textContaining('Luka  ·');
+      // Until the turn has just started.
+      for (var i = 0; i < 400 && luka.evaluate().isEmpty; i++) {
+        await run(tester, 16);
+      }
+      expect(luka, findsOneWidget);
+      await run(tester, 50);
+      await tester.tapAt(const Offset(200, 420));
+      await run(tester, 900);
+      expect(find.textContaining('Nina  ·').hitTestable(), findsOneWidget);
+
+      await run(tester, 5500);
+      expect(luka.hitTestable(), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  testWidgets('a track can be played again from its end', (tester) async {
+    await pumpApp(tester, const MusicPage());
+    await drag(tester, const Offset(200, 745), const Offset(0, -560));
+    expect(find.byTooltip('Pause').hitTestable(), findsOneWidget);
+
+    final slider = tester.getRect(find.byType(Slider));
+    await tester.tapAt(slider.centerRight - const Offset(1, 0));
+    await run(tester, 1500);
+    expect(tester.widget<Slider>(find.byType(Slider)).value, 1);
+    expect(find.byTooltip('Pause').hitTestable(), findsNothing);
+
+    await tester.tap(find.byTooltip('Play').hitTestable().last);
+    await run(tester, 500);
+    expect(
+      tester.widget<Slider>(find.byType(Slider)).value,
+      inExclusiveRange(0, 0.1),
+    );
+    expect(find.byTooltip('Pause').hitTestable(), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   group('the photo viewer', () {
+    testWidgets('hides the open photo, also right after another one',
+        (tester) async {
+      await pumpApp(tester, const PhotoGalleryPage());
+      await tester.tapAt(const Offset(195, 180));
+      await run(tester, 700);
+      Navigator.of(tester.element(find.byType(PhotoViewerPage))).pop();
+      await run(tester, 100);
+      await tester.tapAt(const Offset(60, 180));
+      await run(tester, 900);
+      expect(find.byType(PhotoViewerPage), findsOneWidget);
+      final hidden = tester
+          .widgetList<Opacity>(
+            find.descendant(
+              of: find.byType(GridView, skipOffstage: false),
+              matching: find.byType(Opacity, skipOffstage: false),
+              skipOffstage: false,
+            ),
+          )
+          .where((widget) => widget.opacity == 0);
+      expect(hidden, hasLength(1));
+    });
+
     double scale(WidgetTester tester) => tester
         .widget<InteractiveViewer>(find.byType(InteractiveViewer))
         .transformationController!
