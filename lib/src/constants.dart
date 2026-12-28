@@ -49,5 +49,19 @@ const double _kSpringVelocityTolerance = 5;
 
 const Duration _transitionDuration = Duration(milliseconds: 250);
 
+/// A sheet follows the finger one to one and is pulled from its list, so it has
+/// to move further than a page before it closes.
+const DismissiblePageGesture _kSheetGesture = DismissiblePageGesture(
+  dismissThresholds: {DismissiblePageSide.down: 0.35},
+  flingVelocity: 700,
+  flingMinDistance: 0.05,
+);
+
+const BorderRadius _kSheetRadius =
+    BorderRadius.vertical(top: Radius.circular(28));
+
+/// The same value as Material's `Colors.black54`.
+const Color _kSheetBarrierColor = Color(0x8A000000);
+
 /// Fully transparent, the same value as Material's `Colors.transparent`.
 const Color _kTransparent = Color(0x00000000);

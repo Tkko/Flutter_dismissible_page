@@ -37,6 +37,8 @@ part 'models/dismissible_page_side.dart';
 
 part 'models/dismissible_page_transform.dart';
 
+part 'routing/dismissible_bottom_sheet.dart';
+
 part 'routing/dismissible_routes.dart';
 
 part 'widgets/dismissible_page_core.dart';

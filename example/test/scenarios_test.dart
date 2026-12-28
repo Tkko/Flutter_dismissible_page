@@ -2,6 +2,7 @@ import 'package:dismissible_page_example/demo/models/demo_settings.dart';
 import 'package:dismissible_page_example/demo/models/models.dart';
 import 'package:dismissible_page_example/demo/pages/dismissible_page_demo.dart';
 import 'package:dismissible_page_example/demo/scenarios/chat.dart';
+import 'package:dismissible_page_example/demo/scenarios/comments_sheet.dart';
 import 'package:dismissible_page_example/demo/scenarios/dismissible_interactive_viewer.dart';
 import 'package:dismissible_page_example/demo/scenarios/music_player.dart';
 import 'package:dismissible_page_example/demo/scenarios/photo_gallery.dart';
@@ -380,5 +381,27 @@ void main() {
     await tester.tapAt(const Offset(180, 40));
     await tester.pumpAndSettle();
     expect(find.byType(ShareSheetPage), findsNothing);
+  });
+
+  testWidgets('comments sheet scrolls, then closes from the top of its list',
+      (tester) async {
+    await pumpApp(tester, const DismissiblePageDemo());
+    await tester.scrollUntilVisible(
+      find.text('Comments sheet'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Comments sheet'));
+    await tester.pumpAndSettle();
+
+    final list = find.descendant(
+      of: find.byType(CommentsSheet),
+      matching: find.byType(ListView),
+    );
+    await dragAndSettle(tester, list, const Offset(0, -200));
+    await dragAndSettle(tester, list, const Offset(0, 300));
+    expect(find.byType(CommentsSheet), findsOneWidget);
+    await dragAndSettle(tester, list, const Offset(0, 350));
+    expect(find.byType(CommentsSheet), findsNothing);
   });
 }

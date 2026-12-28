@@ -1,3 +1,7 @@
+## Unreleased
+
+- Added `context.showDismissibleBottomSheet` and `DismissibleBottomSheetRoute`: a modal bottom sheet that is dragged down to close, also from a list in it. It sizes to its content, stays above the keyboard, and a swipe or a tap outside respects a `PopScope`.
+
 ## 3.0.1
 
 - Fixed a pull being ignored while a list that uses the page's controller is still bouncing at its edge (`BouncingScrollPhysics`). The page now follows the finger, and the list settles at its edge under it.

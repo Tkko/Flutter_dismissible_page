@@ -5,6 +5,7 @@ import 'package:dismissible_page_example/demo/scenarios/photo_gallery.dart';
 import 'package:dismissible_page_example/demo/scenarios/share_sheet.dart';
 import 'package:dismissible_page_example/demo/scenarios/today.dart';
 import 'package:dismissible_page_example/demo/scenarios/shop.dart';
+import 'package:dismissible_page_example/demo/scenarios/comments_sheet.dart';
 import 'package:dismissible_page_example/demo/scenarios/dismissible_interactive_viewer.dart';
 import 'package:dismissible_page_example/demo/widgets/dismissible_screen.dart';
 import 'package:dismissible_page_example/demo/widgets/scenario_card.dart';
@@ -89,6 +90,14 @@ class RealWorldScenarios extends StatelessWidget {
           color: const Color(0xffff9f0a),
           tags: const ['Scrim', 'Tap outside', 'Fling to close'],
           onTap: () => _open(context, const ArticlePage()),
+        ),
+        ScenarioCard(
+          title: 'Comments sheet',
+          subtitle: 'A bottom sheet that closes by pulling its list',
+          icon: Icons.mode_comment_rounded,
+          color: const Color(0xff5856d6),
+          tags: const ['Bottom sheet', 'Scrolling content', 'Keyboard'],
+          onTap: () => showCommentsSheet(context),
         ),
         ScenarioCard(
           title: 'Fade on dismiss',

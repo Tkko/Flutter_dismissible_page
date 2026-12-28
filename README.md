@@ -31,6 +31,7 @@
 
 - Dismiss in any direction
 - Works with nested scrollables (`ListView`, `CustomScrollView`, `PageView`)
+- Modal bottom sheets that close by pulling their list
 - Animated border radius, background and scale
 - Tunable thresholds, flings, rebound, exit motion and haptics
 - Confirm or cancel a dismissal, or dismiss from code
@@ -116,6 +117,31 @@ DismissiblePage.builder(
 For reliable edge dismissal with `BouncingScrollPhysics`, use the coordinated controller (inherited or supplied by `DismissiblePage.builder`). With an ordinary external `ScrollController`, the notification-only fallback keeps its existing limitation: a bounce can return the page to its origin before the scroll ends, preventing distance-based dismissal.
 
 A `NestedScrollView` can't be pulled down to dismiss the page: its inner list reports the pull, and the page only follows scrollables that are not nested in another one. Use a `CustomScrollView` with slivers instead, or offer another way out, such as a close button that calls `DismissiblePage.dismiss(context)`.
+
+### Bottom sheets
+
+`showDismissibleBottomSheet` opens a modal sheet that closes with a drag, also when the pull starts in a list at its top. Give the `controller` to that list:
+
+```dart
+final picked = await context.showDismissibleBottomSheet<int>(
+  builder: (context, controller) => Material(
+    child: ListView.builder(
+      controller: controller,
+      itemCount: 50,
+      itemBuilder: (context, index) => ListTile(
+        title: Text('Item $index'),
+        onTap: () => Navigator.of(context).pop(index),
+      ),
+    ),
+  ),
+);
+```
+
+- The sheet is as tall as its content, up to `maxHeightFactor` (0.9) of the screen, and stays above the keyboard. For a short list, use `shrinkWrap: true` or a `Column` with `MainAxisSize.min`.
+- It paints no surface, so wrap the content in a `Material` or a `ColoredBox`. `borderRadius` clips it.
+- A swipe and a tap outside respect a `PopScope` in the sheet, like the back button, so you can ask before closing.
+- `gesture`, `motion`, `barrierColor`, `barrierDismissible` and `maxWidth` tune the rest. Thresholds are fractions of the sheet's height.
+- To push it yourself, use `DismissibleBottomSheetRoute`.
 
 ### Transparent routes
 
