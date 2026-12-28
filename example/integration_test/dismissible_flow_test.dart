@@ -253,4 +253,161 @@ void main() {
       expect(find.byType(DismissiblePage), findsNothing);
     });
   });
+
+  group('Sheet E2E Integration Tests', () {
+    Widget app(void Function(BuildContext context) onOpen) => MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topCenter,
+              child: Builder(
+                builder: (context) => ElevatedButton(
+                  onPressed: () => onOpen(context),
+                  child: const Text('Open Sheet'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+    Widget list(ScrollController controller) => Material(
+          child: ListView.builder(
+            controller: controller,
+            itemCount: 60,
+            itemBuilder: (_, i) => ListTile(title: Text('Sheet Item $i')),
+          ),
+        );
+
+    testWidgets('Full flow: a list in a sheet scrolls, then closes the sheet',
+        (tester) async {
+      late ScrollController scrollController;
+      var closed = false;
+
+      await tester.pumpWidget(
+        app((context) async {
+          await context.showDismissibleSheet<void>(
+            builder: (_, controller) {
+              scrollController = controller;
+              return list(controller);
+            },
+          );
+          closed = true;
+        }),
+      );
+      await tester.tap(find.text('Open Sheet'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sheet Item 0'), findsOneWidget);
+
+      // 1. The list scrolls, and a drag back in it keeps the sheet open
+      await tester.drag(find.byType(ListView), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(scrollController.offset, greaterThan(100));
+
+      await tester.drag(find.byType(ListView), const Offset(0, 60));
+      await tester.pumpAndSettle();
+      expect(closed, isFalse);
+
+      // 2. At the top, a drag down closes the sheet
+      scrollController.jumpTo(0);
+      await tester.pumpAndSettle();
+      final height = tester.getSize(find.byType(ListView)).height;
+      await tester.drag(find.byType(ListView), Offset(0, height * 0.6));
+      await tester.pumpAndSettle();
+
+      expect(closed, isTrue);
+      expect(find.byType(ListView), findsNothing);
+      expect(find.text('Open Sheet'), findsOneWidget);
+    });
+
+    testWidgets('Full flow: a sheet moves between its snap points and closes',
+        (tester) async {
+      const small = DismissibleSheetDetent.fraction(0.4);
+      const large = DismissibleSheetDetent.fraction(0.8);
+      final sheet = DismissibleSheetController();
+      addTearDown(sheet.dispose);
+
+      await tester.pumpWidget(
+        app(
+          (context) => context.showDismissibleSheet<void>(
+            sheetController: sheet,
+            detents: const [small, large],
+            builder: (_, controller) => list(controller),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open Sheet'));
+      await tester.pumpAndSettle();
+      expect(sheet.detent, small);
+
+      // 1. A flick up opens it, before its list scrolls
+      await tester.fling(
+        find.text('Sheet Item 0'),
+        const Offset(0, -100),
+        1000,
+      );
+      await tester.pumpAndSettle();
+      expect(sheet.detent, large);
+
+      // 2. A flick down makes it small again, and another one closes it
+      await tester.fling(
+        find.text('Sheet Item 0'),
+        const Offset(0, 100),
+        1000,
+      );
+      await tester.pumpAndSettle();
+      expect(sheet.detent, small);
+
+      await tester.fling(
+        find.text('Sheet Item 0'),
+        const Offset(0, 100),
+        1000,
+      );
+      await tester.pumpAndSettle();
+      expect(sheet.isAttached, isFalse);
+      expect(find.byType(ListView), findsNothing);
+    });
+
+    testWidgets('Full flow: a sheet closes from its button and its barrier',
+        (tester) async {
+      final results = <String?>[];
+
+      await tester.pumpWidget(
+        app((context) async {
+          results.add(
+            await context.showDismissibleSheet<String>(
+              builder: (_, __) => Material(
+                child: SizedBox(
+                  height: 200,
+                  child: Center(
+                    child: Builder(
+                      builder: (context) => ElevatedButton(
+                        onPressed: () => context.closeDismissibleSheet('done'),
+                        child: const Text('Close Sheet'),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+      );
+
+      // 1. The button closes the sheet with a result
+      await tester.tap(find.text('Open Sheet'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Close Sheet'));
+      await tester.pumpAndSettle();
+      expect(results, ['done']);
+
+      // 2. A tap on the barrier closes it without one
+      await tester.tap(find.text('Open Sheet'));
+      await tester.pumpAndSettle();
+      final width =
+          tester.view.physicalSize.width / tester.view.devicePixelRatio;
+      await tester.tapAt(Offset(width / 2, 100));
+      await tester.pumpAndSettle();
+      expect(results, ['done', null]);
+      expect(find.text('Close Sheet'), findsNothing);
+    });
+  });
 }
