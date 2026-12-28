@@ -97,6 +97,24 @@ void main() {
     expect(result.end, 0);
   });
 
+  testWidgets('a fling that takes very long still bounces', (tester) async {
+    final position = await pumpPage(
+      tester,
+      motion: const DismissiblePageMotion(
+        scroll: DismissiblePageScrollMotion.fling(friction: 0.000001),
+      ),
+    );
+    position.jumpTo(1500);
+    (position as ScrollPositionWithSingleContext).goBallistic(-60);
+    var lowest = position.pixels;
+    for (var i = 0; i < 1200 && tester.hasRunningAnimations; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      if (position.pixels < lowest) lowest = position.pixels;
+    }
+    expect(lowest, inInclusiveRange(-20, 0));
+    expect(position.pixels, 0);
+  });
+
   testWidgets('platform() keeps the edges of the platform', (tester) async {
     final position = await pumpPage(tester, motion: platform);
     position.jumpTo(300);

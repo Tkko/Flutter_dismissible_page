@@ -101,7 +101,7 @@ extension DismissibleContextExt on BuildContext {
     while (route.isCurrent && route.willHandlePopInternally) {
       navigator.pop();
     }
-    if (!route.isCurrent) return false;
+    if (!route.isCurrent) return !route.isActive;
     navigator.pop<T>(result);
     return !route.isCurrent;
   }

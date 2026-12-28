@@ -201,7 +201,11 @@ mixin _SheetRoute<T> on ModalRoute<T> {
   // behind makes room for it, both from 0 to 1. Apart, so that a drag between
   // two detents only rebuilds what follows it.
   final ValueNotifier<double> _dismissed = ValueNotifier(0);
-  final ValueNotifier<double> _expanded = ValueNotifier(1);
+  //
+  // Which detent the sheet opens at is only known after its first layout. Until
+  // then the page keeps its size, or it would flash without a transition.
+  late final ValueNotifier<double> _expanded =
+      ValueNotifier((_options.detents?.length ?? 1) > 1 ? 0 : 1);
   bool _isDisposed = false;
 
   // How far out the transition has the sheet, from 0 to 1.
@@ -292,12 +296,13 @@ mixin _SheetRoute<T> on ModalRoute<T> {
           _popEntries.any(
             (entry) => !entry.canPopNotifier.value && !steps.contains(entry),
           );
-      if (!isBlocked) return isCurrent ? !isFirst : page is! Page;
-      for (final entry in _popEntries.difference(steps)) {
-        entry.onPopInvokedWithResult(false, result);
+      if (isBlocked) {
+        for (final entry in _popEntries.difference(steps)) {
+          entry.onPopInvokedWithResult(false, result);
+        }
+        if (page is Page) page.onPopInvoked(false, result);
+        return false;
       }
-      if (page is Page) page.onPopInvoked(false, result);
-      return false;
     }
     // A route with a page can't be removed from below another one.
     if (!isCurrent) return settings is! Page;
@@ -306,7 +311,7 @@ mixin _SheetRoute<T> on ModalRoute<T> {
       return false;
     }
     // Without a route below, the navigator would be left empty.
-    return popDisposition != RoutePopDisposition.bubble;
+    return !isFirst;
   }
 
   void _startLeaving() {

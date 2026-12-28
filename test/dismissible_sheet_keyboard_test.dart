@@ -190,6 +190,67 @@ void main() {
     }
   });
 
+  for (final bar in [0.0, 80.0]) {
+    testWidgets('a drag that closes the keyboard sticks above a bar of $bar',
+        (tester) async {
+      _usePhone(tester);
+      final focus = FocusNode();
+      addTearDown(focus.dispose);
+      final insets = <double>{};
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            bottomNavigationBar: SizedBox(height: bar),
+            body: Stack(
+              children: [
+                DismissibleSheet(
+                  onDismissed: () {},
+                  dismissKeyboardOnDrag: true,
+                  builder: (context, _) {
+                    insets.add(DismissibleSheet.keyboardInsetOf(context));
+                    return Material(
+                      key: _sheet,
+                      child: SizedBox(
+                        height: 150,
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: TextField(focusNode: focus),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final rest = _rect(tester);
+      focus.requestFocus();
+      _keyboard(tester, 300);
+      await tester.pumpAndSettle();
+      expect(_rect(tester).bottom, 500);
+
+      final gesture = await tester.startGesture(const Offset(200, 480));
+      await gesture.moveBy(const Offset(0, 20));
+      await tester.pump(_frame);
+      final start = _rect(tester).top;
+      insets.clear();
+      for (var i = 1; i <= 15; i++) {
+        await gesture.moveBy(const Offset(0, 1));
+        _keyboard(tester, 300 - i * 20);
+        await tester.pump(_frame);
+        expect(_rect(tester).top, moreOrLessEquals(start + i));
+      }
+      expect(insets.difference({300}), isEmpty);
+      await tester.pump(const Duration(milliseconds: 300));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(_rect(tester), rest);
+    });
+  }
+
   testWidgets('a second drag while the room of the keyboard closes sticks too',
       (tester) async {
     _usePhone(tester);

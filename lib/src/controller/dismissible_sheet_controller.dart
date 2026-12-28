@@ -21,6 +21,11 @@ class DismissibleSheetController extends ChangeNotifier {
 
   /// How much of the sheet is visible, in logical pixels, without its margin.
   ///
+  /// It leaves out the [DismissibleSheetStyle.margin] at the edge that the sheet
+  /// leaves to: with it, this is how far the sheet reaches from that edge, at
+  /// every position. A floating sheet that is dragged out gets to 0.0 when only
+  /// as much of it as the margin is left.
+  ///
   /// It follows drags, snaps and the transition of a modal sheet, so that what
   /// is behind can make room for exactly what the sheet covers. It leaves out the
   /// keyboard below the sheet, and how much Android's back gesture shrinks it.

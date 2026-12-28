@@ -1135,6 +1135,25 @@ void main() {
       });
     }
 
+    for (final initial in [null, _low]) {
+      testWidgets('does not flash without a transition, from $initial',
+          (tester) async {
+        final home = await _pumpHome(tester);
+        home.showDismissibleSheet<void>(
+          style: const DismissibleSheetStyle(scaleBackground: true),
+          detents: const [_low, _full],
+          initialDetent: initial,
+          transitionDuration: Duration.zero,
+          builder: (_, controller) => _list(controller),
+        );
+        for (var i = 0; i < 3; i++) {
+          await tester.pump();
+          expect(tester.getRect(find.byType(Scaffold)).left, 0);
+        }
+        expect(find.byKey(_sheet), findsOneWidget);
+      });
+    }
+
     testWidgets('is off by default', (tester) async {
       final home = await _pumpHome(tester);
       home.showDismissibleSheet<void>(

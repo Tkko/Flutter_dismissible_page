@@ -167,6 +167,14 @@ class _SheetViewState extends State<_SheetView>
 
   double get _held => max(0, _heldFrom - _keyboard) * _hold.value;
 
+  // The space above the keyboard, now and when the drag closed it. A Scaffold
+  // with a bar at the bottom only gives back what was above that bar, so this
+  // can grow by less than the keyboard shrinks.
+  double _room = 0;
+  double _heldRoom = 0;
+
+  double get _heldSpace => min(_held, max(0, _room - _heldRoom) * _hold.value);
+
   void _letGoOfKeyboard([Duration duration = _transitionDuration]) {
     if (_hold.value == 0) return;
     _hold.animateTo(0, duration: duration, curve: Curves.easeOutCubic);
@@ -379,6 +387,7 @@ class _SheetViewState extends State<_SheetView>
     // Like a scrollable with [ScrollViewKeyboardDismissBehavior.onDrag].
     if (widget.options.dismissKeyboardOnDrag && _focusNode.hasFocus) {
       if (widget.options.side == DismissiblePageSide.down) {
+        _heldRoom = _room - _heldSpace;
         _heldFrom = _keyboard + _held;
         _hold.value = 1;
       }
@@ -452,7 +461,8 @@ class _SheetViewState extends State<_SheetView>
         ),
       );
     }
-    final held = _held;
+    _room = constraints.maxHeight - media.viewInsets.bottom;
+    final held = _heldSpace;
     final safe = media.padding.copyWith(
       bottom: max(0, media.padding.bottom - held),
     );
@@ -676,7 +686,7 @@ class _SheetViewState extends State<_SheetView>
                 .copyWith(padding: padding)
                 .removeViewInsets(removeBottom: true),
             child: _SheetScope(
-              inset: _isKeyboardOfOther ? 0 : _keyboard + held,
+              inset: _isKeyboardOfOther ? 0 : _keyboard + _held,
               padsHidden: _padsHidden,
               arbiter: () => _arbiter,
               child: widget.transition == null

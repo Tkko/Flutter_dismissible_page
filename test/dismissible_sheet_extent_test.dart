@@ -126,6 +126,27 @@ void main() {
     expect(controller.extent, 0);
   });
 
+  testWidgets('with a margin, follows the edge of the sheet in a drag',
+      (tester) async {
+    final home = await pumpHome(tester);
+    home.showDismissibleSheet<void>(
+      sheetController: controller,
+      style: const DismissibleSheetStyle(margin: EdgeInsets.all(20)),
+      builder: (_, __) =>
+          const Material(key: _sheet, child: SizedBox(height: 200)),
+    );
+    await tester.pumpAndSettle();
+    final gesture = await tester.startGesture(const Offset(400, 450));
+    await gesture.moveBy(const Offset(0, 20));
+    for (var i = 0; i < 10; i++) {
+      await gesture.moveBy(const Offset(0, 10));
+      await tester.pump(_frame);
+      expect(controller.extent, moreOrLessEquals(580 - _rect(tester).top));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('is never there at once with heroes', (tester) async {
     final home = await pumpHome(tester);
     home.showDismissibleSheet<void>(

@@ -92,9 +92,12 @@ class _FlingSimulation extends Simulation {
         ) {
     bool isPast(double time) =>
         velocity > 0 ? _fling.x(time) >= edge : _fling.x(time) <= edge;
-    // Longer than any fling takes.
+    if (!isPast(double.infinity)) return;
+    // Longer than most flings take.
     var after = 20.0;
-    if (!isPast(after)) return;
+    while (!isPast(after)) {
+      after *= 2;
+    }
     var before = 0.0;
     for (var i = 0; i < 30; i++) {
       final middle = (before + after) / 2;

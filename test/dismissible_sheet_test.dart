@@ -528,7 +528,11 @@ void main() {
         // It does not leave and come back.
         for (var i = 0; i < 30; i++) {
           await tester.pump(_frame);
-          expect(_top(tester), lessThan(rest + 210));
+          expect(
+            _top(tester),
+            // A swipe keeps its speed for a moment, as with a PopScope.
+            name == 'a tap outside' ? rest : lessThan(rest + 230),
+          );
         }
         await tester.pumpAndSettle();
         expect(_top(tester), rest);
