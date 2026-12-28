@@ -1,3 +1,7 @@
+## Unreleased
+
+- Fixed a button in the page merging into the page's own semantics node, which made it as large as the page for screen readers ([#83](https://github.com/Tkko/Flutter_dismissible_page/issues/83)). The page no longer takes a name from its content either, so set `semanticLabel` to give it one.
+
 ## 3.0.1
 
 - Fixed a pull being ignored while a list that uses the page's controller is still bouncing at its edge (`BouncingScrollPhysics`). The page now follows the finger, and the list settles at its edge under it.
