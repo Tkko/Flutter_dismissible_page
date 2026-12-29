@@ -1,8 +1,8 @@
 # RFC 0001: Sheets in `dismissible_page`
 
-- **Status:** implemented, not released
+- **Status:** released in 3.1.0
 - **Date:** 2026-12-28
-- **Code so far:** `feat/dismissible-bottom-sheet` (unreleased)
+- **Code:** [#85](https://github.com/Tkko/Flutter_dismissible_page/pull/85)
 
 ## Summary
 
@@ -268,6 +268,7 @@ A dialog on wide screens, foldables (`anchorPoint`), and a detent of the size of
 - Detents: every release rule, taps above a low sheet, taps on gaps in the content, short lists, detents that swap order, rotation, two fingers.
 - Persistent sheets: taps and scrolls behind the sheet at every detent, and the keyboard inside a `Scaffold`.
 - A manual pass on iOS and Android before each release.
+- The back gesture on an Essential Phone with Android 15, with edge swipes sent through adb: modal, side, stacked and persistent sheets, detents, `PopScope`, and a navigator in a sheet.
 
 ## Alternatives
 
@@ -285,7 +286,6 @@ A dialog on wide screens, foldables (`anchorPoint`), and a detent of the size of
 
 ## Not verified
 
-- The back gesture on a device with Android 13 or later. It is tested with simulated events only.
 - A field in a sheet with detents, on a real device. The keyboard was tried there in a sheet without detents only.
 - A real iPhone. Sheets were tried on a Galaxy S10e (Android 12) and in the iOS 27 simulator.
 - Speed on devices weaker than the Essential Phone (2017). `barrierBlur` had three late frames each time there, until it skipped the weakest blurs, which Impeller draws at full resolution. It now fades the weakest fast one instead, which dropped no frame there.
